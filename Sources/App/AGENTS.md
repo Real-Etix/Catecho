@@ -1,0 +1,11 @@
+# Native application work
+
+Follow the root guide. Preserve the existing radio and token dashboard.
+
+- Reader components live in separate `Reader*.swift` files; keep integration changes in `DesktopController`, `Main`, and story actions small.
+- UI state and AppKit operations belong on the main actor. Extraction and inference must not block it.
+- Capture selected text before showing or focusing Catecho; preserve the previous application's focus where possible.
+- Request Accessibility or screen-capture permission only when its capture action needs it. Offer explicit clipboard input when selection cannot be read.
+- Screen-region cancellation is normal, not an error. Delete temporary screenshots promptly. OCR sends extracted text only in the first version.
+- Use the existing cream/ink visual language, readable text sizes, keyboard-accessible controls, Escape dismissal and explicit progress/cancel/retry states.
+- Native previews must use synthetic data and separate preferences/cache, and must not capture screens or call the AI.
