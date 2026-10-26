@@ -22,9 +22,10 @@ The screenshots show sample editions. The app fetches current information from t
 - A back panel with physical-style controls, a mouse-driven flip, and a battery compartment that shows update activity.
 - English, Simplified Chinese, and Traditional Chinese interfaces. On supported Macs, Apple's on-device Translation framework can translate article snippets while keeping an Original toggle.
 - An optional Codex station for all local sessions or one selected chat: lifetime recorded token totals plus second/minute/hour activity views, with a recent activity chart, an expandable belly dashboard, and numeric-only local storage.
+- An optional Context Reader for explicitly selected text, copied text, screen-area OCR and a Chrome companion, with Codex summaries and numbered source passages. [Reader setup and scope](docs/reader/README.md).
 - A first-launch tuning guide for topics, research subjects, language, and optional start at login, using the radio's own physical-style controls.
 
-Built with SwiftUI and AppKit. No app account, paid AI API, or cloud backend. A small [BSD-licensed Zstandard decoder](Vendor/Zstd/README.md) is bundled for compressed local Codex history; no extra installation is needed. Each Mac fetches its selected sources directly. Stories are publisher headlines and excerpts, not AI-written summaries.
+Built with SwiftUI and AppKit. Feed reading needs no Catecho account or AI backend. A small [BSD-licensed Zstandard decoder](Vendor/Zstd/README.md) is bundled for compressed local Codex history; no extra installation is needed for that feature. Each Mac fetches its selected sources directly. Feed stories remain publisher headlines and excerpts. The separate, optional Context Reader sends captured text to your signed-in Codex CLI for AI summarization; its usage limits apply.
 
 ## Try the beta
 
@@ -67,6 +68,8 @@ The build script creates and ad-hoc signs `dist/Catecho.app`. An optional first 
 ./test.sh          # Deterministic parsing, model, UI logic, setup, and login adapter tests
 ./test.sh --live   # Also contacts the public providers
 ```
+
+The Context Reader and browser companion have additional focused checks, listed in the [reader guide](docs/reader/README.md#verification-and-developer-handoff).
 
 Native diagnostics are available after building:
 

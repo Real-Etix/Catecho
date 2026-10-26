@@ -12,3 +12,5 @@ xcuserdata/
 *.mobileprovision
 
 .superpowers/
+work/
+__pycache__/

@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Read with Catecho",
+  "version": "0.1.0",
+  "description": "Send an explicitly chosen page or passage to your local Catecho reader.",
+  "permissions": ["activeTab", "scripting", "contextMenus", "nativeMessaging"],
+  "background": {"service_worker": "worker.mjs", "type": "module"},
+  "action": {"default_title": "Read with Catecho", "default_popup": "popup.html"},
+  "commands": {"read-with-catecho": {"suggested_key": {"default": "Alt+Shift+R"}, "description": "Read this page or selection with Catecho"}}
+}

@@ -1,0 +1,52 @@
+# Read with Catecho — Chrome companion
+
+This companion sends a selected passage or the readable text of your current page to the native Catecho Reader panel. It captures only when you click its button, choose its context-menu action, or press its shortcut. It does not read cookies, monitor browsing, transcribe video, or bypass paywalls.
+
+## Set up
+
+Requires the Catecho build containing Context Reader, Chrome, Python 3, and a signed-in Codex CLI. Safari is not supported by this extension package.
+
+1. Build Catecho from the repository root with `./build.sh`. Keep the resulting `dist/Catecho.app` at a stable location. Quit another running copy of Catecho before opening this build; both share the existing app identity.
+2. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select this `BrowserExtension` directory.
+3. Copy the extension's 32-letter ID from its card.
+4. From the repository root, explicitly register the native host:
+
+   ```sh
+   python3 BrowserExtension/install_native_host.py \
+     --extension-id YOUR_EXTENSION_ID \
+     --app '/absolute/path/to/Catecho.app'
+   ```
+
+5. Reload the extension. On an ordinary HTTP/S webpage, click **Read with Catecho → Summarize this page**. Selected text takes priority. The context menu offers page and selection actions; the default browser shortcut is **Option–Shift–R**. You can change it at `chrome://extensions/shortcuts`.
+
+The installer registers only that extension ID. It copies its host into `~/Library/Application Support/CatechoReader/native-host` and creates `com.catecho.reader.json` in Chrome's per-user `NativeMessagingHosts` directory. It does not enable an extension or change any other browser setting. Rerun it if the app, Python installation or extension ID changes.
+
+## What happens to the content
+
+The extension extracts rendered article/main text, skipping navigation, hidden blocks and duplicate nested passages. This is a heuristic, not a promise of full-document extraction. Some web apps, frames, protected pages, PDF viewers and media pages need selected-text or clipboard capture instead.
+
+The native host writes a private, bounded request file into `~/Library/Application Support/CatechoReader/inbox` and opens Catecho. Catecho removes each file as it consumes it. Requests older than 24 hours are discarded on consumption. Up to 20 captures can wait; a full queue asks you to finish items first. Captures contain at most 80,000 UTF-8 bytes of text and 256 KiB of JSON. Longer material is rejected so it is not silently summarized from a truncated source.
+
+Catecho displays a queue count and **Next capture** when you already have a result, preserving it until you choose the next request. Captured text is sent to Codex only for summarization. The native host cannot access Codex credentials.
+
+## Troubleshooting
+
+- **Not connected:** check the extension ID and app path, run the installer, then reload the extension.
+- **Page cannot be read:** select a passage, or copy it and use Catecho's **Read Clipboard** action.
+- **Page too long:** select a smaller excerpt; there is no silent truncation.
+- **Sent but not summarized:** open Catecho Reader and choose **Next capture**; check the displayed Codex error if a request failed.
+- **Codex unavailable:** install/sign in to the Codex CLI. This initial adapter uses the existing CLI account and does not copy authentication or import provider configuration.
+
+## Remove the connection
+
+Remove the extension in Chrome. Remove its `com.catecho.reader.json` file from Chrome's `NativeMessagingHosts` directory and the `CatechoReader/native-host` directory if you no longer use the connection. Pending captures are in the separate `CatechoReader/inbox` directory; remove them if you want to discard the queue. Do not delete other native-host registrations.
+
+## Tests
+
+```sh
+python3 -m unittest discover -s BrowserExtension/tests -p 'test_*.py'
+node --test BrowserExtension/tests/*.test.mjs
+./test-reader-inbox.sh
+```
+
+Tests use temporary directories and synthetic text. They do not install into the user's browser. Actual extension installation and app launch acceptance are distinct from these tests.
