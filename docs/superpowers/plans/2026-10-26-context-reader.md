@@ -23,11 +23,11 @@ Files: create `Sources/Core/ReaderContent.swift`, `Sources/Core/ReaderCodex.swif
 
 Interfaces: `ReaderCapture` is Codable/Sendable and carries the schema fields from the design. `validated()` returns a normalized valid capture. `ReaderDocument` contains numbered passages. `ReaderSummary` decodes and validates citation IDs. `ReaderSummarizing` abstracts asynchronous summarization.
 
-- [ ] Add failing tests for empty/oversized text, invalid URLs/schema/kinds, Unicode boundaries, citation IDs and malformed summaries.
-- [ ] Implement the core contract and schema. Source passages retain order and exact captured wording after whitespace normalization.
-- [ ] Add a fake CLI fixture exercising successful output, nonzero exit, malformed output, timeout and cancellation. It must not consume real model usage.
-- [ ] Implement the Codex process adapter. Use arguments and stdin, never a shell-interpolated command; invoke from an isolated temporary directory; keep output bounded and remove temporary files.
-- [ ] Run `./test-reader.sh`; record red/green evidence and review the changed files.
+- [x] Add failing tests for empty/oversized text, invalid URLs/schema/kinds, Unicode boundaries, citation IDs and malformed summaries.
+- [x] Implement the core contract and schema. Source passages retain order and exact captured wording after whitespace normalization.
+- [x] Add a fake CLI fixture exercising successful output, nonzero exit, malformed output, timeout and cancellation. It must not consume real model usage.
+- [x] Implement the Codex process adapter. Use arguments and stdin, never a shell-interpolated command; invoke from an isolated temporary directory; keep output bounded and remove temporary files.
+- [x] Run `./test-reader.sh`; record red/green evidence and review the changed files.
 
 Example contract check:
 ```swift
@@ -40,28 +40,28 @@ precondition(!document.passages.isEmpty)
 
 Files: create `Sources/App/ReaderCapture.swift`, `Sources/App/ReaderModel.swift`, `Sources/App/ReaderView.swift`, `Sources/App/ReaderController.swift`; modify `DesktopController.swift`, `Main.swift`, `build.sh`; add focused reader tests and isolated preview rendering.
 
-- [ ] Implement selected-text capture through Accessibility with an explicit copied-text fallback.
-- [ ] Implement interactive region capture with cancellation and local Vision OCR. Delete temporary screenshots in success and failure paths.
-- [ ] Add native menu commands and a shortcut that captures before focusing Catecho.
-- [ ] Connect a reader model to the abstract provider; enforce one active request, cancellation and stale-result rejection.
-- [ ] Display capture scope, progress, TLDR, key points, source passages, language selection, retry and copy controls in the existing visual language.
-- [ ] Add deterministic model tests and render synthetic idle/loading/result/error previews. Inspect the images before declaring UI verification.
+- [x] Implement selected-text capture through Accessibility with an explicit copied-text fallback.
+- [x] Implement interactive region capture with cancellation and local Vision OCR. Delete temporary screenshots in success and failure paths.
+- [x] Add native menu commands and a shortcut that captures before focusing Catecho.
+- [x] Connect a reader model to the abstract provider; enforce one active request, cancellation and stale-result rejection.
+- [x] Display capture scope, progress, TLDR, key points, source passages, language selection, retry and copy controls in the existing visual language.
+- [x] Add deterministic model tests and render synthetic idle/loading/result/error previews. Inspect the images before declaring UI verification.
 
 ### Task 3: Browser companion and private inbox
 
 Files: create `BrowserExtension/` (manifest, scripts, native host, installer, guide and tests), `Sources/Core/ReaderInbox.swift`; connect inbox consumption to `ReaderController`.
 
-- [ ] Add an extension action, selection/page context menu and keyboard command using activeTab/scripting/nativeMessaging permissions.
-- [ ] Extract selection or article/main text, removing navigation/scripts/hidden content. Reject unsupported/empty/oversized captures and report failures to the user.
-- [ ] Implement bounded native-message framing and input validation. Write request JSON atomically into a private inbox and launch the configured app without shell interpolation.
-- [ ] Provide an explicit installer that takes the extension ID and app path; do not run it on the user's profile during implementation.
-- [ ] Consume only regular bounded request files, validate again, remove them after consumption and avoid automatic model invocation for malformed requests.
-- [ ] Run extension/native-host tests with synthetic fixtures and document manual browser setup and acceptance steps.
+- [x] Add an extension action, selection/page context menu and keyboard command using activeTab/scripting/nativeMessaging permissions.
+- [x] Extract selection or article/main text, removing navigation/scripts/hidden content. Reject unsupported/empty/oversized captures and report failures to the user.
+- [x] Implement bounded native-message framing and input validation. Write request JSON atomically into a private inbox and launch the configured app without shell interpolation.
+- [x] Provide an explicit installer that takes the extension ID and app path; do not run it on the user's profile during implementation.
+- [x] Consume only regular bounded request files, validate again, remove them after consumption and avoid automatic model invocation for malformed requests.
+- [x] Run extension/native-host tests with synthetic fixtures and document manual browser setup and acceptance steps.
 
 ### Task 4: Integrated verification and handoff
 
-- [ ] Run reader tests, native-host/extension tests, the existing `./test.sh`, and `./build.sh`.
-- [ ] Run the isolated reader rendering command; inspect resulting screenshots and fix visible defects.
-- [ ] Exercise the Codex backend with a short synthetic source if authentication/network permits; distinguish this result from fake-process tests.
+- [x] Run reader tests, native-host/extension tests, the existing `./test.sh`, and `./build.sh`.
+- [x] Run the isolated reader rendering command; inspect resulting screenshots and fix visible defects.
+- [x] Exercise the Codex backend with a short synthetic source if authentication/network permits; distinguish this result from fake-process tests.
 - [ ] Review the whole diff for scope, source attribution, cancellation, permissions and compatibility. Resolve material findings.
 - [ ] Update `README.md`, `docs/reader/STATUS.md` and setup documentation with actual results and limitations. Run `git diff --check`; commit the verified feature locally.

@@ -46,12 +46,16 @@ Start with [AGENTS.md](../../AGENTS.md) and [STATUS.md](STATUS.md). The source c
 ./test-reader.sh
 ./test-reader-native.sh
 ./test-reader-inbox.sh
+./test-reader-ocr.sh
 python3 -m unittest discover -s BrowserExtension/tests -p 'test_*.py'
 node --test BrowserExtension/tests/*.test.mjs
+python3 BrowserExtension/tests/run_dom_tests.py
 ./test.sh
 ./build.sh
 dist/Catecho.app/Contents/MacOS/LittleRadio --render-reader /tmp/catecho-reader-previews
 ```
+
+The OCR test creates synthetic English/Chinese and blank images and runs local Vision recognition. It needs ordinary macOS access when a development sandbox blocks Vision. It never captures the screen. The DOM runner uses a temporary Chrome profile and synthetic page.
 
 The render command uses only synthetic states; it never opens the capture controller, reads a real screen/clipboard, consumes queued browser input or calls Codex. It requires ordinary macOS desktop access for AppKit rendering.
 

@@ -1,6 +1,5 @@
 import AppKit
 import ApplicationServices
-import Vision
 
 @MainActor enum ReaderNativeCapture {
     static func selection(pid: pid_t?) throws -> ReaderCapture {
@@ -64,15 +63,9 @@ private final class ReaderRegionJob: @unchecked Sendable {
         capture.waitUntilExit()
         lock.lock(); let wasCancelled = cancelled; process = nil; lock.unlock()
         guard !wasCancelled, capture.terminationStatus == 0, fm.fileExists(atPath: image.path) else { return nil }
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = true
-        request.automaticallyDetectsLanguage = true
-        try VNImageRequestHandler(url: image).perform([request])
+        let text = try ReaderTextRecognition.read(imageURL: image)
         lock.lock(); let cancelledAfterOCR = cancelled; lock.unlock()
         guard !cancelledAfterOCR else { return nil }
-        let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
-        guard !text.isEmpty else { throw ReaderError("No text was found in that screen area. Try a larger text region or Read Clipboard. Diagrams and images are not summarized.") }
         return try ReaderCapture(schemaVersion: 1, kind: .screen, title: "Screen area · local OCR", text: text, sourceURL: nil).validated()
     }
 }
