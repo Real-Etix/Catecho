@@ -47,6 +47,7 @@ final class RadioModel: ObservableObject {
     var onPlacementChange: (() -> Void)?
     var onTuck: (() -> Void)?
     var onReveal: (() -> Void)?
+    var onReader: (() -> Void)?
     var onBotExpansion: ((Bool) -> Void)?
     var onBotDragBegan: (() -> Void)?
     var onBotDragEnded: (() -> Void)?

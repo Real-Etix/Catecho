@@ -1,0 +1,100 @@
+import SwiftUI
+import AppKit
+
+struct ReaderView: View {
+    @ObservedObject var model: ReaderModel
+    var onSelection: () -> Void = {}
+    var onClipboard: () -> Void = {}
+    var onScreen: () -> Void = {}
+    var onNext: () -> Void = {}
+    var onCancel: () -> Void = {}
+    var onClose: () -> Void = {}
+    private let sage = Color(red: 0.86, green: 0.89, blue: 0.80)
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Context Reader").font(.system(size: 19, weight: .semibold, design: .serif))
+                Spacer()
+                Button(action: onClose) { Image(systemName: "xmark").frame(width: 22, height: 22) }
+                    .accessibilityLabel("Close reader").keyboardShortcut(.escape, modifiers: [])
+            }.padding(.bottom, 14)
+            HStack(spacing: 8) {
+                Button("Selection", action: onSelection).help("Read selected text · ⌘⌥R")
+                Button("Clipboard", action: onClipboard)
+                Button("Screen Area", action: onScreen)
+            }.disabled(model.isBusy).padding(.bottom, 12)
+            HStack {
+                Text(model.document?.capture.kind.rawValue.capitalized ?? "Choose an excerpt")
+                    .font(.system(size: 11, weight: .semibold)).textCase(.uppercase)
+                Spacer()
+                Picker("Output", selection: Binding(get: { model.language }, set: { model.changeLanguage($0) })) {
+                    Text("Source language").tag("source")
+                    Text("English").tag("en")
+                    Text("简体中文").tag("zh-Hans")
+                    Text("繁體中文").tag("zh-Hant")
+                }.frame(width: 195)
+            }.padding(10).background(sage, in: RoundedRectangle(cornerRadius: 6))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if let document = model.document {
+                        Text(document.capture.title.isEmpty ? "Captured excerpt" : document.capture.title)
+                            .font(.system(size: 17, weight: .semibold, design: .serif))
+                        if let sourceURL = document.capture.sourceURL, let url = URL(string: sourceURL) {
+                            Link(sourceURL, destination: url).font(.system(size: 11)).lineLimit(2)
+                        }
+                    }
+                    if model.isBusy {
+                        HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Reading this excerpt…"); Spacer(); Button("Cancel", action: onCancel) }
+                        Text("Only captured text is sent to Codex.").font(.system(size: 12)).foregroundStyle(Color.radioInk.opacity(0.75))
+                    }
+                    if let error = model.error {
+                        Text(error).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
+                        if model.document != nil { Button("Retry summary") { model.retry() } }
+                    }
+                    if let summary = model.summary {
+                        Text("TLDR").font(.system(size: 11, weight: .bold)).padding(.top, 2)
+                        Text(summary.tldr).font(.system(size: 17, design: .serif)).lineSpacing(4)
+                        Text("Key points").font(.system(size: 13, weight: .semibold)).padding(.top, 5)
+                        ForEach(Array(summary.points.enumerated()), id: \.offset) { _, point in
+                            Text(point.text + "  [" + point.sourceIDs.map(String.init).joined(separator: ", ") + "]")
+                                .font(.system(size: 14)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    if let document = model.document {
+                        Divider().overlay(Color.radioInk.opacity(0.15))
+                        Text("Source passages").font(.system(size: 13, weight: .semibold))
+                        Text("Captured excerpt only · references identify passages, not a fact check.")
+                            .font(.system(size: 11)).foregroundStyle(Color.radioInk.opacity(0.75))
+                        ForEach(document.passages) { passage in
+                            HStack(alignment: .top, spacing: 10) {
+                                Text("[\(passage.id)]").font(.system(size: 11, weight: .semibold)).frame(width: 24, alignment: .leading)
+                                Text(passage.text).font(.system(size: 13)).lineSpacing(3)
+                            }
+                        }
+                    } else if model.error == nil {
+                        Text("Keep a little room to think.").font(.system(size: 24, design: .serif)).padding(.top, 28)
+                        Text("Select text in another app, read copied text, or choose a screen area. Your summary stays here until you choose the next excerpt.")
+                            .font(.system(size: 14)).lineSpacing(4)
+                        Text("Screen areas use local text recognition. Images and diagrams are not uploaded.")
+                            .font(.system(size: 12)).foregroundStyle(Color.radioInk.opacity(0.75))
+                    }
+                    if let notice = model.notice { Text(notice).font(.system(size: 12)).foregroundStyle(Color.radioInk.opacity(0.8)) }
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 16).textSelection(.enabled)
+            }
+            Divider()
+            HStack {
+                if model.summary != nil {
+                    Button("Copy summary") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(model.copyText, forType: .string) }
+                    Button("Retry") { model.retry() }
+                } else if model.document != nil && !model.isBusy && model.error == nil {
+                    Button("Summarize") { model.retry() }
+                }
+                Spacer()
+                if model.pendingCount > 0 { Button("Next capture (\(model.pendingCount))", action: onNext).disabled(model.isBusy) }
+            }.padding(.top, 12).frame(minHeight: 30)
+        }
+        .padding(20).frame(width: 470, height: 650)
+        .foregroundStyle(Color.radioInk).background(Color.radioCream)
+        .tint(Color(red: 0.27, green: 0.36, blue: 0.25)).preferredColorScheme(.light)
+    }
+}

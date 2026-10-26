@@ -11,6 +11,7 @@ final class RadioPanel: NSPanel {
 final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let model: RadioModel
     private var panel: RadioPanel!
+    private var reader: ReaderController?
     private var statusItem: NSStatusItem!
     private var clickMonitor: Any?
     private var localMonitor: Any?
@@ -96,6 +97,10 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if !self.showsCodexPreview { self.resetBot() }
                 self.position()
             }
+        if !smokeTesting && !CommandLine.arguments.contains(where: { $0.hasSuffix("-preview") }) {
+            reader = ReaderController()
+            model.onReader = { [weak self] in self?.reader?.show() }
+        }
         createMenu()
         if model.setupOpen && !smokeTesting {
             reveal()
@@ -110,6 +115,7 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
             if event.keyCode == 53 {
+                if self?.reader?.isKey == true { self?.reader?.hide(); return nil }
                 if self?.model.codex.isChatPickerPresented == true { return event }
                 if self?.model.setupOpen == true { return event }
                 if self?.model.botExpanded == true && self?.model.isExpanded == false { self?.setBotExpanded(false) }
@@ -153,12 +159,21 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setup.target = self; setup.tag = 77
         menu.delegate = self
         menu.addItem(.separator())
+        menu.addItem(withTitle: "Context Reader…", action: #selector(openReader), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Read Selection · ⌘⌥R", action: #selector(readSelection), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Read Clipboard", action: #selector(readClipboard), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Read Screen Area…", action: #selector(readScreen), keyEquivalent: "").target = self
+        menu.addItem(.separator())
         menu.addItem(withTitle: model.t("Quit Catecho"), action: #selector(quit), keyEquivalent: "q").target = self
         statusItem.menu = menu
     }
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.item(withTag: 77)?.isEnabled = !model.settingsOpen && !model.setupOpen
     }
+    @objc private func openReader() { reader?.show() }
+    @objc private func readSelection() { reader?.readSelection() }
+    @objc private func readClipboard() { reader?.readClipboard() }
+    @objc private func readScreen() { reader?.readScreen() }
     @objc private func openSetup() { model.beginSetup() }
     private var screen: NSScreen {
         NSScreen.screens.first { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber) == screenID } ?? NSScreen.main ?? NSScreen.screens[0]
@@ -303,6 +318,7 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func didWake() { model.refreshIfNeeded(); position() }
     @objc private func quit() { NSApp.terminate(nil) }
     func applicationWillTerminate(_ notification: Notification) {
+        reader?.stop()
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         if let localMonitor { NSEvent.removeMonitor(localMonitor) }
         timer?.invalidate()

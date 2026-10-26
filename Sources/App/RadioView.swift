@@ -89,6 +89,8 @@ struct RadioView: View {
         VStack(spacing: 0) {
             HStack {
                 RadioSettingsButton(classic: model.isClassic, label: model.t("Radio settings")) { model.settingsOpen = true }
+                Button { model.onReader?() } label: { Image(systemName: "text.book.closed").font(.system(size: 12)).frame(width: 22, height: 22) }
+                    .help("Open Context Reader").accessibilityLabel("Open Context Reader")
                 Spacer()
                 Text("CATECHO").font(.system(size: 8, weight: .medium, design: .monospaced)).tracking(2).opacity(0.6)
                     .frame(maxWidth: .infinity, minHeight: 24)
