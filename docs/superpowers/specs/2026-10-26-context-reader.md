@@ -27,6 +27,7 @@ The core normalizes captured text into numbered source passages. Summary JSON ha
 - D4: Hover does not capture or invoke AI. Explicit reading actions prevent accidental requests and unpredictable work.
 - D5: Use synthetic previews and fixtures; live OS permission flows need a user-operated acceptance check. Do not replace the installed app during development.
 - D6: Start from local clean revision `f1082af`; keep the original checkout unchanged. Worktree branch `feat/context-reader` lives in this chat's outputs.
+- D7: Retain cancelled/replaced jobs until cleanup completes and defer application termination until all owned work drains. Run local OCR as an owned helper process so it can be stopped during shutdown without relying on an in-process Vision call to return; images remain local.
 
 ## Evidence required
 

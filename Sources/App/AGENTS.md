@@ -7,5 +7,6 @@ Follow the root guide. Preserve the existing radio and token dashboard.
 - Capture selected text before showing or focusing Catecho; preserve the previous application's focus where possible.
 - Request Accessibility or screen-capture permission only when its capture action needs it. Offer explicit clipboard input when selection cannot be read.
 - Screen-region cancellation is normal, not an error. Delete temporary screenshots promptly. OCR sends extracted text only in the first version.
+- Keep cancelled or replaced jobs owned until their cleanup finishes. Quit must await reader shutdown before replying to AppKit termination; test parent exit, child processes and temporary files with synthetic jobs.
 - Use the existing cream/ink visual language, readable text sizes, keyboard-accessible controls, Escape dismissal and explicit progress/cancel/retry states.
 - Native previews must use synthetic data and separate preferences/cache, and must not capture screens or call the AI.

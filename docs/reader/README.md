@@ -24,9 +24,9 @@ The Codex CLI must already be installed and signed in. The app checks `~/.local/
 
 Accessibility permission is requested when you use Selection. Screen capture permission is requested when you use Screen Area. If an application does not expose its selection, copy the passage and choose Clipboard. Permission flows and app compatibility vary; the actual user-operated capture flows have not been exercised by automated development tests.
 
-Choose **Source language**, **English**, **简体中文** or **繁體中文** in the Output control. Changing the output language reruns the current capture and consumes another Codex request. Cancel stops the active request. Retry uses the same captured text. Copy summary copies the TLDR and cited points; source passages remain in the panel for checking.
+Reader controls currently use English labels. Choose **Source language**, **English**, **简体中文** or **繁體中文** in the Output control. Changing the output language reruns the current capture and consumes another Codex request. Cancel stops the active request. Retry uses the same captured text. Copy summary copies the TLDR and cited points; source passages remain in the panel for checking.
 
-The panel preserves your current item. A new browser request reveals a **Next capture** count; it does not replace a result you have not finished reading. Hide the panel with Escape or its close control. Quit Catecho to stop the background reader and active inference.
+The panel preserves your current item. A new browser request reveals a **Next capture** count; it does not replace a result you have not finished reading. Hide the panel with Escape or its close control. Quit Catecho to stop the background reader and active inference. The app waits for capture and inference cleanup before exiting.
 
 ## Scope and data handling
 
@@ -45,6 +45,7 @@ Start with [AGENTS.md](../../AGENTS.md) and [STATUS.md](STATUS.md). The source c
 ```sh
 ./test-reader.sh
 ./test-reader-native.sh
+./test-reader-shutdown.sh
 ./test-reader-inbox.sh
 ./test-reader-ocr.sh
 python3 -m unittest discover -s BrowserExtension/tests -p 'test_*.py'
@@ -55,8 +56,8 @@ python3 BrowserExtension/tests/run_dom_tests.py
 dist/Catecho.app/Contents/MacOS/LittleRadio --render-reader /tmp/catecho-reader-previews
 ```
 
-The OCR test creates synthetic English/Chinese and blank images and runs local Vision recognition. It needs ordinary macOS access when a development sandbox blocks Vision. It never captures the screen. The DOM runner uses a temporary Chrome profile and synthetic page.
+The shutdown test runs synthetic capture, OCR and Codex subprocesses and checks their cleanup after the parent exits; process inspection needs normal macOS access. The OCR test creates synthetic English/Chinese and blank images and runs local Vision recognition, including the internal helper path. It needs ordinary macOS access when a development sandbox blocks Vision. It never captures the screen. The DOM runner uses a temporary Chrome profile and synthetic page.
 
 The render command uses only synthetic states; it never opens the capture controller, reads a real screen/clipboard, consumes queued browser input or calls Codex. It requires ordinary macOS desktop access for AppKit rendering.
 
-Before treating the feature as installed and ready for daily use, manually verify a copied passage, a selection in your preferred app, a screen rectangle with known text, cancellation, a Chrome page after extension registration, and both English and Chinese output. [STATUS.md](STATUS.md) separates those acceptance checks from automated evidence.
+Before treating the feature as installed and ready for daily use, manually verify a copied passage, a selection in your preferred app, a screen rectangle with known text, cancellation and Quit during reading, a Chrome page after extension registration, and both English and Chinese output. [STATUS.md](STATUS.md) separates those acceptance checks from automated evidence.

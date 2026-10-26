@@ -4,7 +4,7 @@ Base: `f1082af` · Branch: `feat/context-reader` · Started: 2026-10-26 · Updat
 
 ## Resume here
 
-Implementation and component reviews are complete. Integrated tests and build pass; whole-branch review is next. Do not restart product discovery. The original checkout and installed application are unchanged.
+Implementation, component reviews and whole-branch review are complete. Reviewed implementation: `c09e4e3`. All required checks pass, and the local app package is ready for user-operated acceptance. No critical or important review findings remain. The next step is the manual acceptance list below; do not restart product discovery. The original checkout and installed application are unchanged.
 
 ## Canonical references
 
@@ -20,8 +20,9 @@ Implementation and component reviews are complete. Integrated tests and build pa
 | Core contracts and Codex | Reviewed; `e7f0de7` + `0dad778`; process-group cleanup and custom CODEX_HOME fixes verified |
 | Native capture and UI | Reviewed; `60f86b8` + `4c19bc7`; stale source after failed capture and repeated panel reveal fixed |
 | Browser companion and inbox | Reviewed; `f80a64f` + `751e0a6`; excluded-descendant extraction and concurrent queue admission fixed, correction review approved |
-| Local OCR | Synthetic English/Chinese and blank-image test passed; recognizer extracted from capture UI |
-| Whole-branch review | Pending |
+| Local OCR | Synthetic English/Chinese, blank-image and local helper dispatch tests passed; `aea28bc` + `c09e4e3` |
+| Shutdown correction | `c09e4e3`: retain cancelled work, close admission, await cleanup before AppKit exit, stop capture/OCR process groups; synthetic parent-exit regression passed |
+| Whole-branch review | Approved at `c09e4e3`: spec and quality pass; P1 shutdown finding resolved; two minor boundaries recorded below |
 
 ## Verification evidence
 
@@ -30,30 +31,39 @@ These checks use synthetic input. No real screen, clipboard, document or browser
 | Check | Result |
 | --- | --- |
 | `./test-reader.sh` | Passed: Unicode/input/reference validation; fake CLI success, errors, timeout, output bounds, cancellation and child-process cleanup |
-| `./test-reader-native.sh` | Passed: cancellation, stale completion, retry, language, invalid capture, source reset and one-time queue reveal |
+| `./test-reader-native.sh` | Passed: cancellation, stale completion, retry, language, invalid capture, source reset, one-time queue reveal, retained cancelled work and closed shutdown admission |
+| `./test-reader-shutdown.sh` | Passed with normal macOS process inspection: production shutdown contract, retired/active jobs, selector cancellation, stopped launchers/descendants, removed text/image directories after parent exit |
 | `./test-reader-inbox.sh` | Passed: FIFO for distinct timestamps, consume once, malformed/oversized/stale input, symlinks |
-| `./test-reader-ocr.sh` | Passed with normal macOS access: mixed English/Chinese text and blank region; sandbox Vision initialization failed |
+| `./test-reader-ocr.sh` | Passed with normal macOS access: mixed English/Chinese text, local OCR helper and blank region; sandbox Vision initialization failed |
 | Python browser-host/installer tests | 11 passed, including simultaneous admission at the 20-item bound and symlink-lock rejection |
 | Node extension tests | 6 passed |
 | `python3 BrowserExtension/tests/run_dom_tests.py` | 4 actual Chrome DOM cases passed: excluded descendants, bare page, nested blocks, selection priority; disposable profile |
 | Existing `./test.sh` | Passed before and after feature changes; 318 PASS records |
-| `./build.sh` | Passed; ad-hoc signed build in `dist/Catecho.app` |
+| `./build.sh` | Passed at `c09e4e3`; ad-hoc signed build in `dist/Catecho.app`; strict/deep signature and ZIP integrity checks pass |
 | Native preview | Idle/loading/result/error rendered with synthetic data and inspected; result image in `docs/images/reader-result.png` |
 | Real Codex adapter | Passed with CLI 0.153.0 and a synthetic binary-search excerpt; English TLDR and two valid cited points |
 
 The first live Codex attempt failed because the development sandbox prevented runtime database initialization. The same adapter passed with approved normal desktop access. Chrome and Vision fixture checks also required normal desktop access. This is separate from granting the app Accessibility or Screen Recording permissions.
+
+## Local handoff
+
+Source is preserved on `feat/context-reader`; no merge, push or installation was performed. The app is built from `c09e4e3`. The sibling output `Catecho-Context-Reader.zip` contains this app; SHA-256: `13211c892a9020ae9a2316662b2dff87a75cb17b045b774709f551d10e6943d4`. The browser companion and setup instructions remain in this source tree.
 
 ## Remaining user-operated acceptance
 
 These flows were not exercised and must not be described as verified or installed:
 
 - Copied and Accessibility-selected text in the user's preferred apps; Command–Option–R focus behavior.
-- Screen Recording permission, interactive rectangle selection and Escape cancellation.
+- Screen Recording permission, interactive rectangle selection, Escape cancellation and a real AppKit Quit gesture during capture/inference.
 - Chrome extension registration, native messaging and cold app launch in the user's profile.
 - Chinese summary output through the live provider (language routing is tested; live smoke output was English).
+
+## Shutdown decision
+
+A synthetic cancel-then-exit probe reproduced surviving Codex work and a retained text directory at `aea28bc`. The correction keeps cancelled/replaced tasks owned until completion and defers AppKit termination until cleanup finishes. Screen capture and local OCR run in owned process groups so cancellation can stop them independently; normal capture/OCR deadlines are 120/30 seconds. Cancellation polls every 20 ms, then uses a 100 ms TERM grace before KILL and reaping. Tests verify parent-exit cleanup; crashes, forced termination and power loss cannot run graceful shutdown.
 
 ## Boundaries and follow-up
 
 First stage: explicit text selection, clipboard, screen OCR and browser text. Full books, audio/video ingestion, diagrams, automatic hover inference and persistent libraries remain deferred. Source IDs validate references, not factual entailment. Codex inference sends captured text to the provider; it is not offline.
 
-The inbox sorts by file modification time; requests with exactly equal timestamps use filename order, so simultaneous captures have no strict admission-order guarantee. Captures expire on consumption after 24 hours; at most 20 can wait. This minor ordering limitation is retained for final review.
+The inbox sorts by file modification time; requests with exactly equal timestamps use filename order, so simultaneous captures have no strict admission-order guarantee. Captures expire on consumption after 24 hours; at most 20 can wait. The final review accepted this ordering limitation as nonblocking. Reader controls and menu entries currently remain in English even when Catecho uses Chinese UI; summary output-language controls are supported. UI localization is a documented follow-up.

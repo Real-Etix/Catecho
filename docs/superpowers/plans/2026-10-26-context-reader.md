@@ -63,5 +63,5 @@ Files: create `BrowserExtension/` (manifest, scripts, native host, installer, gu
 - [x] Run reader tests, native-host/extension tests, the existing `./test.sh`, and `./build.sh`.
 - [x] Run the isolated reader rendering command; inspect resulting screenshots and fix visible defects.
 - [x] Exercise the Codex backend with a short synthetic source if authentication/network permits; distinguish this result from fake-process tests.
-- [ ] Review the whole diff for scope, source attribution, cancellation, permissions and compatibility. Resolve material findings.
-- [ ] Update `README.md`, `docs/reader/STATUS.md` and setup documentation with actual results and limitations. Run `git diff --check`; commit the verified feature locally.
+- [x] Review the whole diff for scope, source attribution, cancellation, permissions and compatibility. Resolve material findings.
+- [x] Update `README.md`, `docs/reader/STATUS.md` and setup documentation with actual results and limitations. Run `git diff --check`; commit the verified feature locally.
