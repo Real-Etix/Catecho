@@ -43,9 +43,23 @@ actor FakeReader: ReaderSummarizing {
         await until { await MainActor.run { !tested.isBusy } }
         tested.changeLanguage("invalid")
         precondition(tested.language == "zh-Hant")
+        tested.showError("No accessible selection")
+        precondition(tested.document == nil && tested.summary == nil, "Failed capture must clear previous source")
+        tested.retry()
+        tested.changeLanguage("en")
+        await Task.yield()
+        let finalCallCount = await fake.count()
+        precondition(finalCallCount == 4, "Retry/language must not summarize an old source after capture failure")
+        var arrivals = ReaderInboxArrival()
+        precondition(!arrivals.observe(0))
+        precondition(arrivals.observe(1))
+        precondition(!arrivals.observe(1), "Hiding must not reopen on unchanged polls")
+        precondition(arrivals.observe(2))
+        precondition(!arrivals.observe(1))
+        precondition(arrivals.observe(2), "A new arrival after dequeue must reveal once")
         model.accept(ReaderCapture(schemaVersion: 1, kind: .clipboard, title: "", text: " ", sourceURL: nil))
         precondition(model.error != nil && !model.isBusy)
-        print("PASS reader model: cancel, stale completion, failure, retry, language and invalid input")
+        print("PASS reader model: cancel, stale completion, failure, retry, language, invalid input, capture failure clears old source, queue arrival reveals once")
     }
     static func until(_ predicate: () async -> Bool) async {
         for _ in 0..<500 { if await predicate() { return }; try? await Task.sleep(for: .milliseconds(2)) }

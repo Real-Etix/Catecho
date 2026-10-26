@@ -29,3 +29,11 @@ Green: `./test-reader-native.sh` exited 0: cancel, late completion suppression, 
 User-operated OS checks remain: Accessibility allow/deny and app selection support, Screen Recording allow/deny/restart behavior, region cancellation/OCR with a real chosen area, global hotkey conflict registration, native VoiceOver/tab traversal, browser launch into an already-running/cold app. No real screen or clipboard was read for verification, no permissions granted, no live provider invoked, no extension installed.
 
 The full existing regression suite and integrated browser tests are root-owned integration verification.
+
+## Integration review follow-up
+
+Root review found two state issues. Added regression coverage before correction: a runtime failure at `Failed capture must clear previous source` proved that failed new capture retained the old document. Capture failures now clear document and summary; retry and language changes cannot re-summarize old content. Provider failures still retain their own source through retry.
+
+Added deterministic ReaderInboxArrival tests for 0→1, unchanged polls, 1→2, dequeue and a subsequent arrival. Newly queued explicit browser requests now reveal the retained reader with Next/count once. Unchanged polling does not reopen a deliberately hidden panel. Reveal is deferred while interactive region capture is running, so it cannot enter the selected screen region.
+
+Final follow-up `./test-reader-native.sh` exited 0 with capture-failure and queue-arrival regressions included. Final `./build.sh` exited 0 on the reviewed source; one intervening compiler attempt correctly stopped because ReaderController.swift was edited during compilation, then a clean rerun passed. `git diff --check` passed.

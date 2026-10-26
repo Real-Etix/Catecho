@@ -43,7 +43,9 @@ import Combine
         language = value
         if document != nil { retry() }
     }
-    func showError(_ message: String) { cancel(); error = message }
+    func showError(_ message: String) {
+        cancel(); document = nil; summary = nil; error = message
+    }
     var copyText: String {
         guard let summary else { return "" }
         return ([summary.tldr] + summary.points.map { $0.text + " [" + $0.sourceIDs.map(String.init).joined(separator: ", ") + "]" }).joined(separator: "\n\n")
@@ -65,4 +67,14 @@ import Combine
 }
 private struct ReaderPreviewProvider: ReaderSummarizing {
     func summarize(document: ReaderDocument, language: String) async throws -> ReaderSummary { throw ReaderError("Preview does not run inference.") }
+}
+
+// A new explicit browser request reveals the retained reader once. An unchanged
+// queue never reopens a panel the user deliberately hid.
+struct ReaderInboxArrival {
+    private var previousCount = 0
+    mutating func observe(_ count: Int) -> Bool {
+        defer { previousCount = count }
+        return count > previousCount
+    }
 }

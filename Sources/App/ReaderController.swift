@@ -14,6 +14,8 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
     private var activationObserver: NSObjectProtocol?
     private var timer: Timer?
     private let inbox = ReaderInbox()
+    private var inboxArrival = ReaderInboxArrival()
+    private var pendingArrivalReveal = false
     private var captureTask: Task<Void, Never>?
     private var captureID = UUID()
     private var capturing = false
@@ -86,7 +88,12 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
     private func pollInbox() {
         do {
             model.pendingCount = try inbox.pendingCount()
-            if !model.isBusy && !capturing && model.document == nil && model.pendingCount > 0 { next() }
+            if inboxArrival.observe(model.pendingCount) { pendingArrivalReveal = true }
+            if !model.isBusy && !capturing && model.document == nil && model.pendingCount > 0 {
+                pendingArrivalReveal = false; next()
+            } else if pendingArrivalReveal && !capturing {
+                pendingArrivalReveal = false; show()
+            }
         } catch { model.notice = "A browser capture could not be opened: \(error.localizedDescription)" }
     }
     private func next() {
@@ -94,6 +101,7 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
         do {
             if let capture = try inbox.dequeue() { model.accept(capture); show() }
             model.pendingCount = try inbox.pendingCount()
+            _ = inboxArrival.observe(model.pendingCount)
         } catch { model.notice = "A browser capture could not be opened: \(error.localizedDescription)"; show() }
     }
     private func registerShortcut() {
