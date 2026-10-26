@@ -317,6 +317,18 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func screensChanged() { position() }
     @objc private func didWake() { model.refreshIfNeeded(); position() }
     @objc private func quit() { NSApp.terminate(nil) }
+    private var readerTermination: Task<Void, Never>?
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let reader else { return .terminateNow }
+        if readerTermination == nil {
+            reader.stop() // Close admission immediately, before AppKit returns.
+            readerTermination = Task {
+                await reader.shutdown()
+                sender.reply(toApplicationShouldTerminate: true)
+            }
+        }
+        return .terminateLater
+    }
     func applicationWillTerminate(_ notification: Notification) {
         reader?.stop()
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }

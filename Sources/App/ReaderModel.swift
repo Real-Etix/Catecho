@@ -10,34 +10,37 @@ import Combine
     @Published var pendingCount = 0
     @Published var notice: String?
     private let provider: any ReaderSummarizing
-    private var task: Task<Void, Never>?
+    private let work = ReaderOwnedWork()
     private var generation = UUID()
     init(provider: any ReaderSummarizing) { self.provider = provider }
     func accept(_ capture: ReaderCapture) {
+        guard !work.isShuttingDown else { return }
         cancel()
         summary = nil; error = nil
         do { document = try ReaderDocument(capture: capture); retry() }
         catch { document = nil; self.error = error.localizedDescription }
     }
     func cancel() {
-        generation = UUID(); task?.cancel(); task = nil; isBusy = false
+        generation = UUID(); work.cancel(); isBusy = false
     }
     func retry() {
-        guard let document else { return }
+        guard !work.isShuttingDown, let document else { return }
         cancel(); error = nil; summary = nil; isBusy = true
         let id = generation, language = language, provider = provider
-        task = Task { [weak self] in
+        work.start { [weak self] in
             do {
                 let result = try await provider.summarize(document: document, language: language)
                 try result.validate(document: document)
                 guard let self, self.generation == id, !Task.isCancelled else { return }
-                self.summary = result; self.isBusy = false; self.task = nil
+                self.summary = result; self.isBusy = false
             } catch {
                 guard let self, self.generation == id, !Task.isCancelled else { return }
-                self.error = error.localizedDescription; self.isBusy = false; self.task = nil
+                self.error = error.localizedDescription; self.isBusy = false
             }
         }
     }
+    func beginShutdown() { work.beginShutdown(); cancel() }
+    func shutdown() async { beginShutdown(); await work.shutdown() }
     func changeLanguage(_ value: String) {
         guard ["source", "en", "zh-Hans", "zh-Hant"].contains(value), value != language else { return }
         language = value
@@ -76,5 +79,27 @@ struct ReaderInboxArrival {
     mutating func observe(_ count: Int) -> Bool {
         defer { previousCount = count }
         return count > previousCount
+    }
+}
+
+// Cancellation is a request, not completion. Retain every operation (including
+// replaced generations) until its provider/capture cleanup has actually returned.
+@MainActor final class ReaderOwnedWork {
+    private var tasks: [UUID: Task<Void, Never>] = [:]
+    private(set) var isShuttingDown = false
+    func start(_ operation: @escaping @MainActor () async -> Void) {
+        guard !isShuttingDown else { return }
+        let id = UUID()
+        tasks[id] = Task { [weak self] in
+            await operation()
+            self?.tasks[id] = nil
+        }
+    }
+    func cancel() { for task in tasks.values { task.cancel() } }
+    func beginShutdown() { isShuttingDown = true; cancel() }
+    func shutdown() async {
+        beginShutdown()
+        let pending = Array(tasks.values)
+        for task in pending { await task.value }
     }
 }

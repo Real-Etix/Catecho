@@ -59,6 +59,22 @@ actor FakeReader: ReaderSummarizing {
         precondition(arrivals.observe(2), "A new arrival after dequeue must reveal once")
         model.accept(ReaderCapture(schemaVersion: 1, kind: .clipboard, title: "", text: " ", sourceURL: nil))
         precondition(model.error != nil && !model.isBusy)
+        let retiringProvider = FakeReader()
+        let retiring = ReaderModel(provider: retiringProvider)
+        retiring.accept(capture)
+        await until { await retiringProvider.count() == 1 }
+        retiring.cancel()
+        var drained = false
+        let shutdown = Task { await retiring.shutdown(); drained = true }
+        for _ in 0..<10 { await Task.yield() }
+        precondition(!drained, "Shutdown must wait for previously cancelled provider cleanup")
+        await retiringProvider.finish(0)
+        await shutdown.value
+        retiring.accept(capture); retiring.retry()
+        for _ in 0..<10 { await Task.yield() }
+        let stoppedCount = await retiringProvider.count()
+        precondition(drained && stoppedCount == 1, "Shutdown must close provider admission")
+        print("PASS reader model: retired provider drained on shutdown and admission closed")
         print("PASS reader model: cancel, stale completion, failure, retry, language, invalid input, capture failure clears old source, queue arrival reveals once")
     }
     static func until(_ predicate: () async -> Bool) async {

@@ -13,4 +13,18 @@ enum ReaderTextRecognition {
         guard !text.isEmpty else { throw ReaderError("No text was found in that screen area. Try a larger text region or Read Clipboard. Diagrams and images are not summarized.") }
         return text
     }
+    // Run only in the owned OCR child, before creating NSApplication or readers.
+    static func runHelperIfRequested() -> Bool {
+        let arguments = CommandLine.arguments
+        guard arguments.count == 4, arguments[1] == "--reader-ocr" else { return false }
+        do {
+            let text = try read(imageURL: URL(fileURLWithPath: arguments[2]))
+            guard text.utf8.count <= 256 * 1024 else { throw ReaderError("OCR text exceeded the safety limit.") }
+            try text.write(to: URL(fileURLWithPath: arguments[3]), atomically: true, encoding: .utf8)
+            return true
+        } catch {
+            // Never print captured text or image paths in helper diagnostics.
+            exit(1)
+        }
+    }
 }

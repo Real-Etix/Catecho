@@ -5,6 +5,7 @@ import UserNotifications
 @main
 struct LittleRadioApp {
     @MainActor static func main() {
+        if ReaderTextRecognition.runHelperIfRequested() { return }
         let app = NSApplication.shared
         if CommandLine.arguments.contains("--notification-status") {
             UNUserNotificationCenter.current().getNotificationSettings { settings in
