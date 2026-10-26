@@ -46,7 +46,10 @@ Remove the extension in Chrome. Remove its `com.catecho.reader.json` file from C
 ```sh
 python3 -m unittest discover -s BrowserExtension/tests -p 'test_*.py'
 node --test BrowserExtension/tests/*.test.mjs
+python3 BrowserExtension/tests/run_dom_tests.py
 ./test-reader-inbox.sh
 ```
 
 Tests use temporary directories and synthetic text. They do not install into the user's browser. Actual extension installation and app launch acceptance are distinct from these tests.
+
+The DOM runner requires Chrome (set `CHROME_BIN` for another binary location). It runs the committed synthetic fixture headlessly in a fresh temporary profile and deletes that profile afterward. It verifies excluded descendants, bare-page filtering, nested-block deduplication and explicit selection priority. It needs permission to launch Chrome when the development sandbox blocks desktop processes.

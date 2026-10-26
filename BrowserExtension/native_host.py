@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """One-shot browser-to-Catecho native messaging host. stdout is protocol only."""
 import argparse
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -82,22 +83,33 @@ def enqueue_capture(value, inbox):
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
         raise ValueError("The Catecho inbox is not owned by the current user.")
     inbox.chmod(0o700)
-    if sum(1 for _ in inbox.glob("*.json")) >= MAX_PENDING:
-        raise ValueError("Catecho's reading queue is full. Open Catecho and finish or cancel queued items.")
-    data = json.dumps(value, ensure_ascii=False).encode("utf-8")
-    fd, temporary = tempfile.mkstemp(prefix=".capture-", dir=inbox)
-    destination = inbox / (str(uuid.uuid4()) + ".json")
+    # Keep this inode in place: unlinking a flock file could split contenders
+    # across distinct locks. Refuse symlinks before changing modes or locking.
+    lock_fd = os.open(inbox / ".queue.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
     try:
-        with os.fdopen(fd, "wb") as handle:
-            os.fchmod(handle.fileno(), 0o600)
-            handle.write(data)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temporary, destination)
+        lock_info = os.fstat(lock_fd)
+        if not stat.S_ISREG(lock_info.st_mode) or lock_info.st_uid != os.getuid() or lock_info.st_nlink != 1:
+            raise ValueError("The Catecho queue lock must be a private regular file.")
+        os.fchmod(lock_fd, 0o600)
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        if sum(1 for _ in inbox.glob("*.json")) >= MAX_PENDING:
+            raise ValueError("Catecho's reading queue is full. Open Catecho and finish or cancel queued items.")
+        data = json.dumps(value, ensure_ascii=False).encode("utf-8")
+        fd, temporary = tempfile.mkstemp(prefix=".capture-", dir=inbox)
+        destination = inbox / (str(uuid.uuid4()) + ".json")
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                os.fchmod(handle.fileno(), 0o600)
+                handle.write(data)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, destination)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+        return destination
     finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
-    return destination
+        os.close(lock_fd)
 
 
 def handle_message(value, inbox, app, launcher):

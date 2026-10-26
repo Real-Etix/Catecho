@@ -19,20 +19,39 @@ export function captureCurrentPage() {
   if (!text) {
     const root = document.querySelector('article') || document.querySelector('main,[role="main"]') || document.body;
     const selector = 'p,h1,h2,h3,h4,h5,h6,li,blockquote,pre,figcaption,td';
-    const excluded = 'nav,header,footer,aside,script,style,noscript,button,[hidden],[aria-hidden="true"],[contenteditable="true"]';
-    const blocks = [...root.querySelectorAll(selector)].filter(node => {
-      if (node.closest(excluded) || !node.getClientRects().length) return false;
+    const excluded = 'nav,header,footer,aside,script,style,noscript,button,[hidden],[aria-hidden="true"]';
+    const omitted = node => {
+      if (node.matches(excluded) || node.isContentEditable) return true;
       const style = getComputedStyle(node);
-      if (style.visibility === 'hidden' || style.visibility === 'collapse') return false;
+      return style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse';
+    };
+    const readable = node => {
+      for (let ancestor = node; ancestor; ancestor = ancestor.parentElement) {
+        if (omitted(ancestor)) return false;
+      }
+      return true;
+    };
+    // Read text nodes only after pruning excluded subtrees. innerText on an
+    // accepted parent would otherwise include aria-hidden and control text.
+    const renderedText = node => {
+      if (node.nodeType === Node.TEXT_NODE) return node.textContent;
+      if (node.nodeType !== Node.ELEMENT_NODE || omitted(node)) return '';
+      if (node.tagName === 'BR') return '\n';
+      const content = [...node.childNodes].map(renderedText).join('');
+      const block = !['inline', 'contents', 'inline-block'].includes(getComputedStyle(node).display);
+      return block ? '\n' + content + '\n' : content;
+    };
+    const normalize = value => value.replace(/[^\S\n]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    const blocks = [...root.querySelectorAll(selector)].filter(node => {
+      if (!readable(node) || !node.getClientRects().length) return false;
       // Prefer outer blocks to avoid repeating list items and quoted paragraphs.
       for (let ancestor = node.parentElement; ancestor && ancestor !== root; ancestor = ancestor.parentElement) {
         if (ancestor.matches(selector)) return false;
       }
       return true;
     });
-    text = blocks.map(node => node.innerText.trim()).filter(Boolean).join('\n\n');
-    // A bare text page has no block elements; rendered innerText still skips hidden text.
-    if (!text && !root.querySelector(selector)) text = root.innerText?.trim() || '';
+    text = blocks.map(node => normalize(renderedText(node))).filter(Boolean).join('\n\n');
+    if (!text && !root.querySelector(selector) && readable(root)) text = normalize(renderedText(root));
   }
   return {schemaVersion: 1, kind: selection ? 'selection' : 'page', title: document.title || location.hostname, text: text || '', sourceURL: location.href};
 }

@@ -1,0 +1,23 @@
+<!doctype html><title>Synthetic capture regression</title>
+<main id="fixture"></main><pre id="result"></pre>
+<script>
+window.runCaptureTests = capture => {
+ const fixture = document.querySelector('#fixture');
+ const results = [];
+ const check = (name, html, expected) => {
+  fixture.innerHTML = html;
+  const actual = capture().text;
+  if (actual !== expected) throw Error(name + ': expected ' + JSON.stringify(expected) + ', got ' + JSON.stringify(actual));
+  results.push(name);
+ };
+ check('excluded descendants and inline text', '<article><blockquote>Read <em>this</em><span aria-hidden="true">ARIA</span><span hidden>HIDDEN</span><nav>NAV</nav><aside>ASIDE</aside><button>BUTTON</button><span contenteditable>EDIT</span><span style="display:none">DISPLAY</span><span style="visibility:hidden">VISIBILITY</span> today.</blockquote></article>', 'Read this today.');
+ check('bare page exclusions', '<div>Visible <b>inline</b></div><nav>NAV</nav><footer>FOOTER</footer><div hidden>HIDDEN</div><div aria-hidden="true">ARIA</div><div contenteditable="plaintext-only">EDIT</div><div style="display:none">DISPLAY</div><div style="visibility:hidden">VISIBILITY</div>', 'Visible inline');
+ check('nested blocks once', '<article><blockquote><p>Only once.</p></blockquote></article>', 'Only once.');
+ fixture.innerHTML = '<article><p><span aria-hidden="true">Explicit selection.</span></p></article>';
+ const range = document.createRange(); range.selectNodeContents(fixture.querySelector('span'));
+ window.getSelection().removeAllRanges(); window.getSelection().addRange(range);
+ if (capture().kind !== 'selection' || capture().text !== 'Explicit selection.') throw Error('selection changed');
+ window.getSelection().removeAllRanges();
+ document.querySelector('#result').textContent = 'PASS: ' + [...results, 'selection priority'].join(', ');
+};
+</script>
