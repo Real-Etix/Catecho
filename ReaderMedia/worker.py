@@ -20,12 +20,12 @@ def canonical_url(value):
         if not re.fullmatch(r'[A-Za-z0-9_-]{11}',vid): raise MediaError('Use a canonical YouTube video link.')
         return 'https://www.youtube.com/watch?v='+vid
     if host in ('bilibili.com','www.bilibili.com'):
-        m=re.fullmatch(r'/video/(BV[A-Za-z0-9]{10}|av[0-9]+)/?',p.path)
+        m=re.fullmatch(r'/(zh-Hant/)?video/(BV[A-Za-z0-9]{10}|av[0-9]+)/?',p.path)
         # BV identity is required by the reused public subtitle endpoint.
-        if not m or not m[1].startswith('BV'):raise MediaError('Use a canonical Bilibili BV video link.')
+        if not m or not m[2].startswith('BV'):raise MediaError('Use a canonical Bilibili BV video link.')
         page=parse_qs(p.query).get('p',['1'])[0]
         if not page.isdigit() or not 1<=int(page)<=10000:raise MediaError('Invalid Bilibili part.')
-        return 'https://www.bilibili.com/video/'+m[1]+ ('?p='+str(int(page)) if page!='1' else '')
+        return 'https://www.bilibili.com/'+(m[1] or '')+'video/'+m[2]+ ('?p='+str(int(page)) if page!='1' else '')
     raise MediaError('Only YouTube and Bilibili video links are supported; choose a local file instead.')
 
 def validate_segments(segments):
@@ -85,37 +85,36 @@ class Backend:
             raise MediaError('FFmpeg is missing; run setup again.', 'ffmpeg_missing')
         if not self.model.is_absolute() or not (self.model/'model.bin').is_file():raise MediaError('Run setup-reader-media.sh to install the local base model.', 'runtime_missing')
     def captions(self,url):
-        from yt_dlp import YoutubeDL
-        options=dict(skip_download=True,ignore_no_formats_error=True,noplaylist=True,quiet=True,no_warnings=True,logger=QuietLogger(),cachedir=False,proxy='',socket_timeout=15,retries=1,js_runtimes={'node':{'path':self.js_runtime}},remote_components=[])
-        try:
-            with YoutubeDL(options) as ydl:
-                metadata=ydl.extract_info(url,download=False)
-        except Exception:
-            # The download path has its own metadata filter; never bypass duration bounds.
-            return None
-        if not metadata:
-            raise MediaError('Public video metadata is unavailable; choose a local audio/video file.', 'access_unavailable')
-        if metadata.get('_type') in ('playlist','multi_video'):
-            raise MediaError('Use a single public video or local file.', 'invalid_input')
-        duration=metadata.get('duration')
-        if isinstance(duration,bool) or not isinstance(duration,(int,float)) or not math.isfinite(duration) or duration<=0:
-            raise MediaError('Public video duration is unavailable; choose a local audio/video file.', 'access_unavailable')
-        if duration>7200:
-            raise MediaError('Video exceeds two hours; choose shorter media.', 'too_long')
-        if (metadata.get('filesize') or metadata.get('filesize_approx') or 0)>MAX_MEDIA:
-            raise MediaError('Media exceeds 512 MiB.', 'too_large')
-        try:
-            if 'youtube.com' in url:
-                from vendor.youtube_subtitle import YouTubeSubtitleFetcher
-                return YouTubeSubtitleFetcher().fetch_subtitles(parse_qs(urlparse(url).query)['v'][0])
-            from vendor.bilibili_subtitle import BilibiliSubtitleFetcher, InvalidPartError
+        # Captions are an independent source: a blocked downloader must not gate them.
+        parsed = urlparse(url)
+        if parsed.hostname == 'www.youtube.com':
+            from vendor.youtube_subtitle import YouTubeSubtitleFetcher
+            identity = parse_qs(parsed.query)['v'][0]
+            result = YouTubeSubtitleFetcher().fetch_subtitles(identity)
+        else:
+            from vendor.bilibili_subtitle import BilibiliSubtitleFetcher, InvalidPartError, BilibiliAccessError
+            identity = parsed.path.rstrip('/').split('/')[-1]
             try:
-                return BilibiliSubtitleFetcher().fetch_subtitles(url)
+                result = BilibiliSubtitleFetcher().fetch_subtitles(url)
+            except BilibiliAccessError:
+                # Caption and video delivery may have different access rules.
+                # Allow the existing single bounded downloader attempt.
+                return None
             except InvalidPartError:
                 raise MediaError('The requested Bilibili video part does not exist.', 'invalid_input') from None
-        except MediaError:
-            raise
-        except Exception:return None
+        if result is None:
+            return None
+        metadata = result.raw or {}
+        if metadata.get('video_id') != identity:
+            raise MediaError('Caption source identity could not be verified.', 'access_unavailable')
+        if parsed.hostname == 'www.bilibili.com' and metadata.get('p') != int(parse_qs(parsed.query).get('p',['1'])[0]):
+            raise MediaError('Caption video part could not be verified.', 'access_unavailable')
+        duration = metadata.get('duration')
+        if isinstance(duration,bool) or not isinstance(duration,(int,float)) or not math.isfinite(duration) or duration<=0:
+            raise MediaError('Caption video duration could not be verified.', 'access_unavailable')
+        if duration>7200:
+            raise MediaError('Video exceeds two hours; choose shorter media.', 'too_long')
+        return result
     def download(self,url):
         from yt_dlp import YoutubeDL
         def bounded(info,*,incomplete=False):
@@ -129,7 +128,10 @@ class Backend:
         # Adapted BiliNote YoutubeDownloader option/extract_info flow; fixed private output and bounds.
         opts=dict(format='bestaudio[ext=m4a]/bestaudio/best',outtmpl=str(Path.cwd()/'media.%(ext)s'),noplaylist=True,quiet=True,no_warnings=True,logger=QuietLogger(),max_filesize=MAX_MEDIA,match_filter=bounded,progress_hooks=[progress],socket_timeout=15,retries=1,fragment_retries=1,cachedir=False,ffmpeg_location=self.ffmpeg,proxy='',ignoreconfig=True,js_runtimes={'node':{'path':self.js_runtime}},remote_components=[])
         with YoutubeDL(opts) as ydl:
-            info=ydl.extract_info(url,download=True)
+            # yt-dlp's Bilibili extractor does not match the localized URL form.
+            # Preserve the user's public source URL; only adapt the extractor input.
+            download_url=url.replace('https://www.bilibili.com/zh-Hant/video/', 'https://www.bilibili.com/video/')
+            info=ydl.extract_info(download_url,download=True)
             if not info or info.get('_type') in ('playlist','multi_video'):raise MediaError('Use a single public video or a local file.')
             path=Path(ydl.prepare_filename(info));check_file(path)
             return path,'Video'

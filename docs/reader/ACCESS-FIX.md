@@ -21,3 +21,13 @@ Bilibili investigation continues against its current public metadata API; any re
 4. Run focused regression tests, a live accessible YouTube URL through the actual Swift adapter, and the relevant Bilibili check. Review the diff, refresh bundled source, sign/verify/package and update this record.
 
 No new UI or permissions are required for the confirmed YouTube correction. Public website behavior is separate from deterministic fixture results.
+
+## Updated evidence
+
+Chrome subsequently played the same Bilibili video, logged out, at `/zh-Hant/video/BV1BM411G7TU/`. Python requests to that exact route still returned412. Browser playback therefore establishes availability in that browser session, not acceptance of the app's separate connection. The public WBI signing bootstrap was available but signed view metadata still returned412; no WBI or HTTP-client workaround was added without successful evidence.
+
+The direct YouTube correction passed through the production Swift adapter and live Codex: `dQw4w9WgXcQ` ->61 caption segments ->8 timestamped passages ->TLDR plus3 valid cited points. No transcript content is recorded in this document. Other YouTube URLs still have normal site-access limits.
+
+Regression evidence: new tests first failed because captions were gated by blocked downloader metadata and player provenance was missing. After correction they pass. Localized URL tests first failed in Python and Swift, then passed while retaining part and timestamp source links. A proposed caption-412 fail-fast was rejected during review because it would block a potentially independent download path; the final code permits one bounded fallback attempt. The full Swift media validation/process-cleanup tests passed.
+
+A Chrome-assisted fallback is being discussed with the user as a separate workflow choice. Direct Bilibili backend success is not claimed.

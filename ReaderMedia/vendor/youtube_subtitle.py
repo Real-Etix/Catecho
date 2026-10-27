@@ -4,6 +4,8 @@
 """
 
 from typing import Optional, List
+import json
+from urllib.parse import urlparse
 
 
 
@@ -18,6 +20,8 @@ class YouTubeSubtitleFetcher:
     """通过 youtube-transcript-api 获取 YouTube 字幕。"""
 
     def __init__(self, api=None):
+        self._player_metadata = {}
+        metadata = self._player_metadata
         if api is None:
             from youtube_transcript_api import YouTubeTranscriptApi
             import requests
@@ -36,6 +40,16 @@ class YouTubeSubtitleFetcher:
                                 raise ValueError("Caption transport response exceeds limit")
                         response._content = bytes(content)
                         response._content_consumed = True
+                        parsed = urlparse(url)
+                        if method.upper() == "POST" and parsed.scheme == "https" and parsed.hostname == "www.youtube.com" and parsed.path == "/youtubei/v1/player":
+                            # Public player fields from the same request that supplies captions.
+                            # Retain no account, token, cookie or arbitrary response data.
+                            data = json.loads(content)
+                            details = data.get("videoDetails") or {}
+                            if (data.get("playabilityStatus") or {}).get("status") == "OK":
+                                duration = details.get("lengthSeconds")
+                                metadata.update(video_id=details.get("videoId"),
+                                                duration=int(duration) if isinstance(duration, str) and duration.isascii() and duration.isdigit() else None)
                         return response
                     finally:
                         response.close()
@@ -52,6 +66,7 @@ class YouTubeSubtitleFetcher:
         if langs is None:
             langs = ["zh-Hans", "zh", "zh-CN", "zh-TW", "en", "en-US", "ja"]
 
+        self._player_metadata.clear()
         try:
             # 1. 列出所有可用字幕
             transcript_list = self._api.list(video_id)
@@ -103,6 +118,8 @@ class YouTubeSubtitleFetcher:
                 segments=segments,
                 raw={
                     "source": "youtube_transcript_api",
+                    "video_id": self._player_metadata.get("video_id"),
+                    "duration": self._player_metadata.get("duration"),
                     "language": transcript.language,
                     "language_code": transcript.language_code,
                     "is_generated": transcript.is_generated,

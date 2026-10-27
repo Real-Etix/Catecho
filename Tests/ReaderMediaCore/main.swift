@@ -12,6 +12,9 @@ func rejects(_ body: () throws -> Void) { do { try body(); fatalError("Expected 
   check(try url("https://www.bilibili.com/video/BV1xx411c7mD?p=1").value == "https://www.bilibili.com/video/BV1xx411c7mD", "Part one canonical contract")
   let bili = try url("https://www.bilibili.com/video/BV1xx411c7mD/?p=2&share=tracking")
   check(bili.value == "https://www.bilibili.com/video/BV1xx411c7mD?p=2", "Bilibili part retained")
+  let localized = try url("https://www.bilibili.com/zh-Hant/video/BV1BM411G7TU/?p=2&share=x")
+  check(localized.value == "https://www.bilibili.com/zh-Hant/video/BV1BM411G7TU?p=2", "Localized Bilibili source retained")
+  rejects { _ = try url("https://www.bilibili.com/arbitrary/video/BV1BM411G7TU") }
   for bad in ["http://youtu.be/abcdefghijk", "https://localhost/x", "https://youtube.com.evil.example/watch?v=abcdefghijk", "https://u:p@youtube.com/watch?v=abcdefghijk", "https://www.youtube.com/playlist?list=abc", "https://www.youtube.com/watch?v=abcdefghijk&list=abc", "https://b23.tv/a", "javascript:alert(1)", "https://www.youtube.com:999/watch?v=abcdefghijk"] { rejects { _ = try url(bad) } }
   rejects { _ = try ReaderMediaRequest(schemaVersion: 2, kind: "url", value: request.value).validated() }
   let root = FileManager.default.temporaryDirectory.appendingPathComponent("MediaTests-" + UUID().uuidString)
@@ -38,6 +41,8 @@ func rejects(_ body: () throws -> Void) { do { try body(); fatalError("Expected 
   check(ReaderMediaTimestamp.link(for: doc.passages[0], in: doc)?.absoluteString == request.value + "&t=12", "YouTube seek link")
   let bd = try ReaderDocument(capture: transcript(good.segments, source: bili.value).capture(for: bili))
   check(ReaderMediaTimestamp.link(for: bd.passages[1], in: bd)?.absoluteString == bili.value + "&t=40", "Bilibili part and seek")
+  let localizedDocument = try ReaderDocument(capture: transcript(good.segments, source: localized.value).capture(for: localized))
+  check(ReaderMediaTimestamp.link(for: localizedDocument.passages[1], in: localizedDocument)?.absoluteString == localized.value + "&t=40", "Localized timestamp source retained")
   let local = try ReaderDocument(capture: transcript(good.segments, source: nil).capture(for: .init(schemaVersion: 1, kind: "file", value: media.path)))
   check(ReaderMediaTimestamp.link(for: local.passages[0], in: local) == nil, "No fake local seek link")
   let invalidSegments: [[ReaderTranscript.Segment]] = [[], [.init(start: -1, end: 2, text: "x")], [.init(start: 2, end: 1, text: "x")], [.init(start: .nan, end: 2, text: "x")], [.init(start: 0, end: 7201, text: "x")], [.init(start: 0, end: 2, text: " ")], [.init(start: 3, end: 4, text: "x"), .init(start: 1, end: 2, text: "y")], [.init(start: 0, end: 2, text: String(repeating: "界", count: 26667))]]

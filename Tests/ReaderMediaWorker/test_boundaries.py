@@ -36,28 +36,7 @@ class BoundaryTests(unittest.TestCase):
    with patch('worker.subprocess.run',return_value=SimpleNamespace(stdout=b'{"format":{"duration":"7201"}}')):
     with self.assertRaises(worker.MediaError) as error:backend.transcribe(Path(media.name))
    self.assertEqual(error.exception.code,'too_long')
- def test_caption_metadata_rejects_long_video_before_fetch(self):
-  class YDL:
-   def __init__(self,opts):self.opts=opts
-   def __enter__(self):return self
-   def __exit__(self,*args):pass
-   def extract_info(self,*args,**kwargs):return {'duration':7201}
-  backend=object.__new__(worker.Backend);backend.js_runtime='/node'
-  with patch.dict(sys.modules,{'yt_dlp':SimpleNamespace(YoutubeDL=YDL)}):
-   with self.assertRaises(worker.MediaError) as error:backend.captions('https://www.youtube.com/watch?v=abcdefghijk')
-  self.assertEqual(error.exception.code,'too_long')
- def test_metadata_unknown_duration_is_access_unavailable(self):
-  for duration in [None,0,-1,float('nan'),'7201',True]:
-   class YDL:
-    def __init__(self,opts):pass
-    def __enter__(self):return self
-    def __exit__(self,*args):pass
-    def extract_info(self,*args,**kwargs):return {'duration':duration}
-   backend=object.__new__(worker.Backend);backend.js_runtime='/node'
-   with patch.dict(sys.modules,{'yt_dlp':SimpleNamespace(YoutubeDL=YDL)}):
-    with self.assertRaises(worker.MediaError) as error:backend.captions('https://www.youtube.com/watch?v=abcdefghijk')
-   self.assertEqual(error.exception.code,'access_unavailable')
- def test_installed_js_options_for_metadata_and_download(self):
+ def test_installed_js_options_for_download(self):
   captured=[]
   class YDL:
    def __init__(self,opts):captured.append(opts)
@@ -66,9 +45,8 @@ class BoundaryTests(unittest.TestCase):
    def extract_info(self,*args,**kwargs):raise ValueError('synthetic')
   backend=object.__new__(worker.Backend);backend.ffmpeg='/ffmpeg';backend.js_runtime='/explicit/node'
   with patch.dict(sys.modules,{'yt_dlp':SimpleNamespace(YoutubeDL=YDL)}):
-   backend.captions('https://www.youtube.com/watch?v=abcdefghijk')
    with self.assertRaises(ValueError):backend.download('https://www.youtube.com/watch?v=abcdefghijk')
-  self.assertEqual(len(captured),2)
+  self.assertEqual(len(captured),1)
   for opts in captured:
    self.assertEqual(opts['js_runtimes'],{'node':{'path':'/explicit/node'}})
    self.assertEqual(opts['remote_components'],[])

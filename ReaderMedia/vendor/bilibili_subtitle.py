@@ -19,12 +19,17 @@ from typing import List, Optional
 import requests
 import json
 
+class BilibiliAccessError(Exception):
+    """The service explicitly rejected this connection."""
+
 def bounded_get(url, **kwargs):
     session = requests.Session()
     session.trust_env = False
     response = None
     try:
         response = session.get(url, stream=True, **kwargs)
+        if response.status_code == 412:
+            raise BilibiliAccessError("Bilibili rejected this connection (HTTP 412)")
         response.raise_for_status()
         content = bytearray()
         for chunk in response.iter_content(65536):
@@ -65,6 +70,7 @@ class BilibiliSubtitleFetcher:
 
     def __init__(self):
         self._cookie = ""
+        self._video_metadata = {}
 
     def _headers(self) -> dict:
         h = {
@@ -83,12 +89,16 @@ class BilibiliSubtitleFetcher:
         try:
             resp = bounded_get(url, params=params, headers=self._headers(), timeout=10)
             data = resp.json()
+        except BilibiliAccessError:
+            raise
         except Exception as e:
             logger.warning(f"获取 cid 失败: {e}")
             return None
         if data.get("code") != 0:
             logger.warning(f"view API 返回错误: code={data.get('code')}, msg={data.get('message')}")
             return None
+        details = data.get("data") or {}
+        self._video_metadata = {"video_id": details.get("bvid"), "duration": details.get("duration")}
         # 分 P 视频：data.pages[N-1] 对应第 N 集
         pages = data.get("data", {}).get("pages", [])
         if pages:
@@ -96,11 +106,13 @@ class BilibiliSubtitleFetcher:
                 raise InvalidPartError("Requested Bilibili part does not exist")
             if p is not None and 1 <= p <= len(pages):
                 cid = pages[p - 1].get("cid")
+                self._video_metadata["duration"] = pages[p - 1].get("duration")
                 logger.info(f"分 P 视频: bvid={bvid} p={p} 共 {len(pages)} 集, 取第 {p} 集 cid={cid}")
                 return int(cid) if cid else None
             else:
                 # 没有 p 参数或 p 超出范围，取第 1 集
                 cid = pages[0].get("cid")
+                self._video_metadata["duration"] = pages[0].get("duration")
                 logger.info(f"非分 P 或 p 无效: bvid={bvid} 取第 1 集 cid={cid}")
                 return int(cid) if cid else None
         # A missing explicit part must never silently select the first part.
@@ -115,6 +127,8 @@ class BilibiliSubtitleFetcher:
         try:
             resp = bounded_get(url, params={"bvid": bvid, "cid": cid}, headers=self._headers(), timeout=10)
             data = resp.json()
+        except BilibiliAccessError:
+            raise
         except Exception as e:
             logger.warning(f"获取字幕列表失败: {e}")
             return []
@@ -155,11 +169,14 @@ class BilibiliSubtitleFetcher:
             resp = bounded_get(self._normalize_url(subtitle_url), headers=self._headers(), timeout=15)
             data = resp.json()
             return data.get("body") or []
+        except BilibiliAccessError:
+            raise
         except Exception as e:
             logger.warning(f"下载字幕 JSON 失败: {e}")
             return None
 
     def fetch_subtitles(self, video_url: str) -> Optional[TranscriptResult]:
+        self._video_metadata.clear()
         bvid = extract_video_id(video_url, "bilibili")
         if not bvid:
             logger.info("无法从 URL 提取 BV id")
@@ -210,6 +227,8 @@ class BilibiliSubtitleFetcher:
             segments=segments,
             raw={
                 "source": "bilibili_player_api",
+                "video_id": self._video_metadata.get("video_id"),
+                "duration": self._video_metadata.get("duration"),
                 "bvid": bvid,
                 "cid": cid,
                 "p": p,
