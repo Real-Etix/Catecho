@@ -27,10 +27,14 @@ import UniformTypeIdentifiers
         panel.canChooseDirectories = false
         return panel.runModal() == .OK ? panel.url : nil
     }
+    static func runtimeIsReady(_ runtime: URL) -> Bool {
+        FileManager.default.isExecutableFile(atPath: runtime.appendingPathComponent("venv/bin/python3").path)
+            && (try? runtime.appendingPathComponent("config.json").resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+    }
     static func reader() throws -> ReaderMediaProcess {
         let runtime = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/CatechoReader/MediaRuntime")
         let python = runtime.appendingPathComponent("venv/bin/python3")
-        guard FileManager.default.isExecutableFile(atPath: python.path) else {
+        guard runtimeIsReady(runtime) else {
             throw ReaderError("Media transcription needs one-time setup. Run in Terminal:\n\n" + setupCommand)
         }
         guard let resource = Bundle.main.resourceURL else { throw ReaderError("Media worker resources are unavailable. Rebuild Catecho.") }

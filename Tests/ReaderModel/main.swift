@@ -25,6 +25,20 @@ actor FakeMedia: ReaderMediaReading {
 }
 @main struct Tests {
     @MainActor static func main() async throws {
+        let runtimeFixture = FileManager.default.temporaryDirectory.appendingPathComponent("CatechoRuntimeFixture-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: runtimeFixture) }
+        try FileManager.default.createDirectory(at: runtimeFixture.appendingPathComponent("venv/bin"), withIntermediateDirectories: true)
+        let pythonFixture = runtimeFixture.appendingPathComponent("venv/bin/python3")
+        try Data("#!/bin/sh\nexit 0\n".utf8).write(to: pythonFixture)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: pythonFixture.path)
+        precondition(!ReaderMediaInput.runtimeIsReady(runtimeFixture), "Interrupted setup must not be ready with Python alone")
+        let configFixture = runtimeFixture.appendingPathComponent("config.json")
+        try FileManager.default.createDirectory(at: configFixture, withIntermediateDirectories: false)
+        precondition(!ReaderMediaInput.runtimeIsReady(runtimeFixture), "Config must be a regular file")
+        try FileManager.default.removeItem(at: configFixture)
+        try Data("{}".utf8).write(to: configFixture)
+        precondition(ReaderMediaInput.runtimeIsReady(runtimeFixture))
+        print("PASS media runtime preflight: Python alone/directory config rejected; regular config admitted")
         let fake = FakeReader(), model = ReaderModel(provider: FakeReader())
         let capture = ReaderCapture(schemaVersion: 1, kind: .selection, title: "Fixture", text: "Synthetic passage.", sourceURL: nil)
         let tested = ReaderModel(provider: fake)
