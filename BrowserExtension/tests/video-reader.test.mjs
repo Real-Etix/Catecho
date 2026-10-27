@@ -88,6 +88,14 @@ test('renderer ignores unsupported top-level simpleText and still parses snippet
  ]}}});
  assert.equal(result.transcript?.segments[0]?.text,'legacy renderer cue');
 });
+test('renderer wins dual-property entries and ignores valid or malformed renderer simpleText',async()=>{
+ for(const simpleText of ['unsupported renderer value',{}]){
+  const result=await parse({player:player(),transcriptData:{transcriptSegmentListRenderer:{initialSegments:[
+   {transcriptSegmentRenderer:{startMs:'0',endMs:'1000',simpleText,snippet:{content:'renderer snippet'}},transcriptSegmentViewModel:{startMs:'0',endMs:'1000',simpleText:'view-model text'}}
+  ]}}});
+  assert.equal(result.transcript?.segments[0]?.text,'renderer snippet');
+ }
+});
 test('YouTube watch-page recovery runs once across repeated polls without player metadata',async()=>{
  const saved=Object.fromEntries(['location','document','ytInitialPlayerResponse','fetch','__catechoVideoReads'].map(key=>[key,globalThis[key]]));
  const calls=[];
