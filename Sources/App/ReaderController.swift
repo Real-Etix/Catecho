@@ -55,7 +55,8 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
             panel.isReleasedWhenClosed = false; panel.hidesOnDeactivate = false
             panel.contentView = NSHostingView(rootView: ReaderView(model: model,
                 onSelection: { [weak self] in self?.readSelection() }, onClipboard: { [weak self] in self?.readClipboard() },
-                onScreen: { [weak self] in self?.readScreen() }, onNext: { [weak self] in self?.next() },
+                onScreen: { [weak self] in self?.readScreen() },
+                onVideo: { [weak self] in self?.readVideo() }, onMediaFile: { [weak self] in self?.readMediaFile() }, onNext: { [weak self] in self?.next() },
                 onCancel: { [weak self] in self?.cancel() }, onClose: { [weak self] in self?.hide() }))
             panel.center(); self.panel = panel
         }
@@ -77,6 +78,22 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
         prepareCapture()
         do { model.accept(try ReaderNativeCapture.clipboard()) }
         catch { model.showError(error.localizedDescription) }
+        show()
+    }
+    func readVideo() {
+        guard !captureWork.isShuttingDown, !model.isBusy, let value = ReaderMediaInput.videoLink() else { return }
+        startMedia(ReaderMediaRequest(schemaVersion: 1, kind: "url", value: value))
+    }
+    func readMediaFile() {
+        guard !captureWork.isShuttingDown, !model.isBusy, let url = ReaderMediaInput.localFile() else { return }
+        startMedia(ReaderMediaRequest(schemaVersion: 1, kind: "file", value: url.path))
+    }
+    private func startMedia(_ request: ReaderMediaRequest) {
+        prepareCapture()
+        do {
+            let request = try request.validated()
+            model.readMedia(request, using: try ReaderMediaInput.reader())
+        } catch { model.showError(error.localizedDescription) }
         show()
     }
     func readScreen() {

@@ -8,6 +8,12 @@ mkdir -p "$RADIO_APP/Contents/MacOS" "$RADIO_APP/Contents/Resources"
 swiftc "${RADIO_FLAGS[@]}" "${RADIO_LINK_FLAGS[@]}" -parse-as-library -O -whole-module-optimization "$RADIO_SOURCE_DIR"/Sources/Core/*.swift "$RADIO_SOURCE_DIR"/Sources/App/*.swift -o "$RADIO_APP/Contents/MacOS/LittleRadio" -framework AppKit -framework Vision -framework Carbon -framework SwiftUI -framework ServiceManagement -framework UserNotifications -Xlinker -weak_framework -Xlinker Translation
 cp "$RADIO_SOURCE_DIR/Resources/Catecho.icns" "$RADIO_APP/Contents/Resources/Catecho.icns"
 cp "$RADIO_SOURCE_DIR/Vendor/Zstd/LICENSE" "$RADIO_APP/Contents/Resources/Zstandard-LICENSE.txt"
+rm -rf "$RADIO_APP/Contents/Resources/ReaderMedia"
+mkdir -p "$RADIO_APP/Contents/Resources/ReaderMedia/vendor"
+cp "$RADIO_SOURCE_DIR/setup-reader-media.sh" "$RADIO_APP/Contents/Resources/"
+cp "$RADIO_SOURCE_DIR/ReaderMedia/worker.py" "$RADIO_SOURCE_DIR/ReaderMedia/requirements.txt" "$RADIO_SOURCE_DIR/ReaderMedia/setup_runtime.py" "$RADIO_APP/Contents/Resources/ReaderMedia/"
+cp "$RADIO_SOURCE_DIR/ReaderMedia/UPSTREAM.md" "$RADIO_APP/Contents/Resources/ReaderMedia/"
+cp "$RADIO_SOURCE_DIR/ReaderMedia/vendor/"*.py "$RADIO_SOURCE_DIR/ReaderMedia/vendor/LICENSE" "$RADIO_SOURCE_DIR/ReaderMedia/vendor/original-sha256.json" "$RADIO_APP/Contents/Resources/ReaderMedia/vendor/"
 cat > "$RADIO_APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

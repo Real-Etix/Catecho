@@ -5,6 +5,8 @@ import Combine
     @Published private(set) var document: ReaderDocument?
     @Published private(set) var summary: ReaderSummary?
     @Published private(set) var isBusy = false
+    @Published private(set) var isPreparingMedia = false
+    private var mediaRetry: (ReaderMediaRequest, any ReaderMediaReading)?
     @Published private(set) var error: String?
     @Published private(set) var language = "source"
     @Published var pendingCount = 0
@@ -16,14 +18,41 @@ import Combine
     func accept(_ capture: ReaderCapture) {
         guard !work.isShuttingDown else { return }
         cancel()
-        summary = nil; error = nil
+        summary = nil; error = nil; mediaRetry = nil
         do { document = try ReaderDocument(capture: capture); retry() }
         catch { document = nil; self.error = error.localizedDescription }
     }
     func cancel() {
-        generation = UUID(); work.cancel(); isBusy = false
+        generation = UUID(); work.cancel(); isBusy = false; isPreparingMedia = false
     }
+    func readMedia(_ request: ReaderMediaRequest, using reader: any ReaderMediaReading) {
+        guard !work.isShuttingDown else { return }
+        cancel(); document = nil; summary = nil; error = nil; mediaRetry = nil
+        let validated: ReaderMediaRequest
+        do { validated = try request.validated() }
+        catch { self.error = error.localizedDescription; return }
+        mediaRetry = (validated, reader)
+        isBusy = true; isPreparingMedia = true
+        let id = generation, language = language, provider = provider
+        work.start { [weak self] in
+            do {
+                let capture = try await reader.read(validated)
+                let document = try ReaderDocument(capture: capture)
+                guard let self, self.generation == id, !Task.isCancelled else { return }
+                self.document = document; self.isPreparingMedia = false
+                let result = try await provider.summarize(document: document, language: language)
+                try result.validate(document: document)
+                guard self.generation == id, !Task.isCancelled else { return }
+                self.summary = result; self.isBusy = false
+            } catch {
+                guard let self, self.generation == id, !Task.isCancelled else { return }
+                self.error = error.localizedDescription; self.isBusy = false; self.isPreparingMedia = false
+            }
+        }
+    }
+    var canRetry: Bool { document != nil || mediaRetry != nil }
     func retry() {
+        if document == nil, let (request, reader) = mediaRetry { readMedia(request, using: reader); return }
         guard !work.isShuttingDown, let document else { return }
         cancel(); error = nil; summary = nil; isBusy = true
         let id = generation, language = language, provider = provider
@@ -44,10 +73,10 @@ import Combine
     func changeLanguage(_ value: String) {
         guard ["source", "en", "zh-Hans", "zh-Hant"].contains(value), value != language else { return }
         language = value
-        if document != nil { retry() }
+        if canRetry { retry() }
     }
     func showError(_ message: String) {
-        cancel(); document = nil; summary = nil; error = message
+        cancel(); mediaRetry = nil; document = nil; summary = nil; error = message
     }
     var copyText: String {
         guard let summary else { return "" }
@@ -64,6 +93,12 @@ import Combine
         if state == "result" {
             model.summary = ReaderSummary(tldr: "A small, finite edition leaves room to think and keeps its sources close.", points: [ReaderPoint(text: "A clear stopping point makes the reading experience finite.", sourceIDs: [1]), ReaderPoint(text: "Numbered source passages let you check each key point.", sourceIDs: [2])])
             model.pendingCount = 2
+        }
+        if state.hasPrefix("media-") {
+            model.document = try? ReaderDocument(capture: ReaderCapture(schemaVersion: 1, kind: .transcript, title: "A finite edition · captions", text: "[00:00:00–00:00:12] A finite edition gives readers a clear stopping point.\n\n[00:00:35–00:00:48] Numbered transcript passages keep sources close.", sourceURL: "https://www.youtube.com/watch?v=abcdefghijk"))
+            if state == "media-loading" { model.document = nil; model.isBusy = true; model.isPreparingMedia = true }
+            if state == "media-error" { model.document = nil; model.error = "Media transcription needs one-time setup. Run in Terminal:\n\n" + "bash '/Applications/Catecho.app/Contents/Resources/setup-reader-media.sh'" }
+            if state == "media-result" { model.summary = ReaderSummary(tldr: "A finite edition leaves room to think.", points: [ReaderPoint(text: "A clear stopping point keeps reading finite.", sourceIDs: [1])]) }
         }
         return model
     }

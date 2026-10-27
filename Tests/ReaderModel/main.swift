@@ -12,6 +12,17 @@ actor FakeReader: ReaderSummarizing {
         else { calls[index].1.resume(returning: ReaderSummary(tldr: "Summary \(index)", points: [ReaderPoint(text: "Point", sourceIDs: [1])])) }
     }
 }
+actor FakeMedia: ReaderMediaReading {
+    var continuation: CheckedContinuation<ReaderCapture, Error>?
+    var calls = 0
+    func read(_ request: ReaderMediaRequest) async throws -> ReaderCapture {
+        calls += 1
+        return try await withCheckedThrowingContinuation { continuation = $0 }
+    }
+    func count() -> Int { calls }
+    func fail() { continuation?.resume(throwing: ReaderError("Synthetic media failure")); continuation = nil }
+    func finish(_ capture: ReaderCapture) { continuation?.resume(returning: capture); continuation = nil }
+}
 @main struct Tests {
     @MainActor static func main() async throws {
         let fake = FakeReader(), model = ReaderModel(provider: FakeReader())
@@ -50,6 +61,53 @@ actor FakeReader: ReaderSummarizing {
         await Task.yield()
         let finalCallCount = await fake.count()
         precondition(finalCallCount == 4, "Retry/language must not summarize an old source after capture failure")
+        let media = FakeMedia(), mediaProvider = FakeReader()
+        let mediaModel = ReaderModel(provider: mediaProvider)
+        mediaModel.readMedia(ReaderMediaRequest(schemaVersion: 1, kind: "url", value: "https://youtu.be/abcdefghijk"), using: media)
+        await until { await media.count() == 1 }
+        precondition(mediaModel.isPreparingMedia && mediaModel.document == nil)
+        let before = await mediaProvider.count()
+        precondition(before == 0)
+        await media.finish(capture)
+        await until { await mediaProvider.count() == 1 }
+        precondition(!mediaModel.isPreparingMedia && mediaModel.isBusy)
+        await mediaProvider.finish(0)
+        await until { await MainActor.run { mediaModel.summary != nil } }
+        mediaModel.readMedia(ReaderMediaRequest(schemaVersion: 1, kind: "url", value: "https://invalid.example/video"), using: media)
+        precondition(mediaModel.document == nil && mediaModel.error != nil)
+        mediaModel.retry()
+        let after = await mediaProvider.count()
+        precondition(after == 1)
+        let failingMedia = FakeMedia(), retryProvider = FakeReader()
+        let retryMedia = ReaderModel(provider: retryProvider)
+        retryMedia.changeLanguage("zh-Hans")
+        retryMedia.readMedia(ReaderMediaRequest(schemaVersion: 1, kind: "url", value: "https://youtu.be/abcdefghijk"), using: failingMedia)
+        await until { await failingMedia.count() == 1 }
+        await failingMedia.fail()
+        await until { await MainActor.run { retryMedia.error != nil } }
+        precondition(!retryMedia.isBusy && retryMedia.canRetry)
+        retryMedia.retry()
+        await until { await failingMedia.count() == 2 }
+        await failingMedia.finish(capture)
+        await until { await retryProvider.count() == 1 }
+        let mediaLanguage = await retryProvider.language(0)
+        precondition(mediaLanguage == "zh-Hans")
+        await retryProvider.finish(0)
+        await until { await MainActor.run { retryMedia.summary != nil } }
+        let retiringMedia = FakeMedia(), retiringMediaProvider = FakeReader()
+        let mediaRetired = ReaderModel(provider: retiringMediaProvider)
+        mediaRetired.readMedia(ReaderMediaRequest(schemaVersion: 1, kind: "url", value: "https://youtu.be/abcdefghijk"), using: retiringMedia)
+        await until { await retiringMedia.count() == 1 }
+        mediaRetired.cancel()
+        var mediaDrained = false
+        let mediaShutdown = Task { await mediaRetired.shutdown(); mediaDrained = true }
+        for _ in 0..<10 { await Task.yield() }
+        precondition(!mediaDrained, "Cancelled extraction remains owned until it returns")
+        await retiringMedia.finish(capture)
+        await mediaShutdown.value
+        let staleSummaryCalls = await retiringMediaProvider.count()
+        precondition(mediaDrained && staleSummaryCalls == 0 && mediaRetired.document == nil)
+        print("PASS media model: preparation precedes summary, invalid input clears retry, cancelled extraction drains without stale inference")
         var arrivals = ReaderInboxArrival()
         precondition(!arrivals.observe(0))
         precondition(arrivals.observe(1))

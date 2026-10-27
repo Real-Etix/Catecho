@@ -47,9 +47,15 @@ import AppKit
         }, integrationEnabled: false)
         ocr.readScreen()
         await wait(root.appendingPathComponent("ocr-1"))
+        let media = ReaderModel(provider: provider)
+        media.readMedia(ReaderMediaRequest(schemaVersion: 1, kind: "url", value: "https://youtu.be/abcdefghijk"),
+                        using: ReaderMediaProcess(pythonURL: root.appendingPathComponent("fake-media"), workerURL: root.appendingPathComponent("unused"), runtimeURL: root))
+        await wait(root.appendingPathComponent("media-1"))
+        media.cancel()
         let started = Date()
         await controller.shutdown()
         await ocr.shutdown()
+        await media.shutdown()
         await controller.shutdown() // Idempotent.
         controller.model.accept(capture)
         controller.readScreen()

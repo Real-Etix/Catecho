@@ -19,7 +19,7 @@ struct LittleRadioApp {
         if let index = CommandLine.arguments.firstIndex(of: "--render-reader"), CommandLine.arguments.count > index + 1 {
             let directory = URL(fileURLWithPath: CommandLine.arguments[index + 1])
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            for state in ["idle", "loading", "result", "error"] {
+            for state in ["idle", "loading", "result", "error", "media-loading", "media-result", "media-error"] {
                 renderNative(ReaderView(model: ReaderModel.preview(state)), to: directory.appendingPathComponent("reader-\(state).png"), size: CGSize(width: 470, height: 650))
             }
             print("Rendered synthetic reader states; no capture or inference")
