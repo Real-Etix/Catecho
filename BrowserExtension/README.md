@@ -7,7 +7,7 @@ This companion sends a selected passage or the readable text of your current pag
 Requires the Catecho build containing Context Reader, Chrome, Python 3, and a signed-in Codex CLI. Safari is not supported by this extension package.
 
 1. Build Catecho from the repository root with `./build.sh`. Keep the resulting `dist/Catecho.app` at a stable location. Quit another running copy of Catecho before opening this build; both share the existing app identity.
-2. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select this `BrowserExtension` directory.
+2. Run `python3 -B package-browser-extension.py` from the repository root. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select the generated `dist/ReadWithCatecho` directory. It contains only browser runtime files; the source directory also contains Python tools/tests, whose caches Chrome rejects.
 3. Copy the extension's 32-letter ID from its card.
 4. From the repository root, explicitly register the native host:
 
@@ -18,6 +18,8 @@ Requires the Catecho build containing Context Reader, Chrome, Python 3, and a si
    ```
 
 5. Reload the extension. On an ordinary HTTP/S webpage, click **Read with Catecho → Summarize this page**. Selected text takes priority. The context menu offers page and selection actions; the default browser shortcut is **Option–Shift–R**. You can change it at `chrome://extensions/shortcuts`.
+
+If switching from a previously loaded source folder to the generated folder, remove the old extension entry and register the ID shown for the generated folder. Keep the generated folder at a stable path. Rerun the packaging command after changing browser assets, then reload the extension.
 
 The installer registers only that extension ID. It copies its host into `~/Library/Application Support/CatechoReader/native-host` and creates `com.catecho.reader.json` in Chrome's per-user `NativeMessagingHosts` directory. It does not enable an extension or change any other browser setting. Rerun it if the app, Python installation or extension ID changes.
 
@@ -31,6 +33,7 @@ Catecho displays a queue count and **Next capture** when you already have a resu
 
 ## Troubleshooting
 
+- **Cannot load extension / `__pycache__`:** use the generated `dist/ReadWithCatecho` folder instead of the source directory. The packager excludes Python code, tests and caches.
 - **Not connected:** check the extension ID and app path, run the installer, then reload the extension.
 - **Page cannot be read:** select a passage, or copy it and use Catecho's **Read Clipboard** action.
 - **Page too long:** select a smaller excerpt; there is no silent truncation.
@@ -44,7 +47,8 @@ Remove the extension in Chrome. Remove its `com.catecho.reader.json` file from C
 ## Tests
 
 ```sh
-python3 -m unittest discover -s BrowserExtension/tests -p 'test_*.py'
+python3 -B Tests/BrowserPackage/main.py
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s BrowserExtension/tests -p 'test_*.py'
 node --test BrowserExtension/tests/*.test.mjs
 python3 BrowserExtension/tests/run_dom_tests.py
 ./test-reader-inbox.sh

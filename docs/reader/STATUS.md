@@ -4,7 +4,7 @@ Base: `f1082af` · Branch: `feat/context-reader` · Started: 2026-10-26 · Updat
 
 ## Resume here
 
-Implementation, component reviews and whole-branch review are complete. Reviewed implementation: `c09e4e3`. All required checks pass, and the local app package is ready for user-operated acceptance. No critical or important review findings remain. The next step is the manual acceptance list below; do not restart product discovery. The original checkout and installed application are unchanged.
+Implementation, component reviews and whole-branch review are complete. Reviewed implementation: `c09e4e3`. All required checks pass, and the local app package is ready for user-operated acceptance. No critical or important review findings remain. A manual Chrome load attempt then exposed Python cache files in the source folder; the packaging correction below addresses that blocker. The next step is the manual acceptance list below; do not restart product discovery. The original checkout and installed application are unchanged.
 
 ## Canonical references
 
@@ -67,3 +67,11 @@ A synthetic cancel-then-exit probe reproduced surviving Codex work and a retaine
 First stage: explicit text selection, clipboard, screen OCR and browser text. Full books, audio/video ingestion, diagrams, automatic hover inference and persistent libraries remain deferred. Source IDs validate references, not factual entailment. Codex inference sends captured text to the provider; it is not offline.
 
 The inbox sorts by file modification time; requests with exactly equal timestamps use filename order, so simultaneous captures have no strict admission-order guarantee. Captures expire on consumption after 24 hours; at most 20 can wait. The final review accepted this ordering limitation as nonblocking. Reader controls and menu entries currently remain in English even when Catecho uses Chinese UI; summary output-language controls are supported. UI localization is a documented follow-up.
+
+## Browser loading follow-up — 2026-10-27
+
+The user reported Chrome rejecting `__pycache__` while loading `BrowserExtension`. Earlier Python unit tests had generated caches in both the source root and its tests directory; Git ignored them, but Chrome still inspected them. The reported folder selection matched the original instructions.
+
+Removed the generated caches. Added `package-browser-extension.py` to copy only the six browser runtime assets into `dist/ReadWithCatecho`; it never copies Python tools, tests or caches and refuses unrelated output contents without deleting them. Updated setup to load that generated folder and documented extension-ID re-registration when switching paths. Python test commands now use `PYTHONDONTWRITEBYTECODE=1` so subprocess imports also avoid caches.
+
+Verification: the packaging check failed before the packager existed, then passed. Committed regression uses a synthetic source tree contaminated with root/nested caches and verifies exact runtime assets, manifest references, repeat packaging and preservation of unrelated output files. Python host/installer tests passed (11), Node tests passed (6), packaging regressions passed (2), and both source/generated extension directories contained no reserved-name entries after the tests. `git diff --check` passed. Chrome retry and native-host registration in the user's actual profile still require user confirmation; no extension was installed by this fix. The native app binary and ZIP are unchanged.

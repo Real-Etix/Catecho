@@ -48,7 +48,8 @@ Start with [AGENTS.md](../../AGENTS.md) and [STATUS.md](STATUS.md). The source c
 ./test-reader-shutdown.sh
 ./test-reader-inbox.sh
 ./test-reader-ocr.sh
-python3 -m unittest discover -s BrowserExtension/tests -p 'test_*.py'
+python3 -B Tests/BrowserPackage/main.py
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s BrowserExtension/tests -p 'test_*.py'
 node --test BrowserExtension/tests/*.test.mjs
 python3 BrowserExtension/tests/run_dom_tests.py
 ./test.sh
