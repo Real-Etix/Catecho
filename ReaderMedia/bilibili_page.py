@@ -90,6 +90,12 @@ def parse_audio_info(body, source_url):
         raise PageMediaError('Full audio duration could not be verified; previews are not summarized.')
     formats = []
     dash = play.get('dash') or {}
+    descriptions = play.get('accept_description') or []
+    stream_duration = dash.get('duration')
+    if (any(isinstance(value, str) and '试看' in value for value in descriptions)
+            or ('duration' in dash and (not _positive_number(stream_duration)
+                                       or abs(stream_duration - duration) > 2))):
+        raise PageMediaError('Full audio duration could not be verified; previews are not summarized.')
     for audio in dash.get('audio') or []:
         if not isinstance(audio, dict):
             continue

@@ -62,6 +62,17 @@ class BilibiliPageTests(unittest.TestCase):
             bilibili_page.parse_audio_info(html(state,play),URL)
         self.assertEqual(error.exception.code,'too_long')
 
+    def test_preview_marker_or_contradictory_dash_duration_is_rejected(self):
+        for stream_duration,descriptions in [(5,[]),(30,['试看']),(5,['试看']),(float('nan'),[]),(True,[])]:
+            state,play=fixture()
+            play['data']['dash']['duration']=stream_duration
+            play['data']['accept_description']=descriptions
+            with self.subTest(duration=stream_duration,descriptions=descriptions),self.assertRaises(bilibili_page.PageMediaError) as error:
+                bilibili_page.parse_audio_info(html(state,play),URL)
+            self.assertEqual(error.exception.code,'access_unavailable')
+        state,play=fixture();play['data']['dash']['duration']=30
+        self.assertIsNotNone(bilibili_page.parse_audio_info(html(state,play),URL))
+
     def test_absent_or_unsafe_audio_never_executes_page_scripts(self):
         self.assertIsNone(bilibili_page.parse_audio_info(b'<script>throw new Error("not JSON")</script>',URL))
         for target in ['http://audio.bilivideo.com/a','https://127.0.0.1/a','file:///tmp/a','https://bilivideo.com.evil.invalid/a','https://name:secret@audio.bilivideo.com/a']:
