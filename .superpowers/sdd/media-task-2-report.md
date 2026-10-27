@@ -14,3 +14,8 @@ The process uses posix_spawn argument vectors and atomic process groups with unr
 - Removed the test's post-return two-second polling window. Both the already-exited launcher and cancellation fixtures now create 24 synthetic descendants and assert they are absent immediately when `read` completes.
 - Red: `./test-reader-media.sh` exited 133 with `Child stopped before read returns: orphan` before the production fix. The single-descendant variant initially passed, demonstrating the scheduling race; increasing synthetic descendants reproduced it.
 - Green: `./test-reader-media.sh` exited 0 with both media contract and worker lifecycle PASS lines after the fix. `git diff --check` passed. Only synthetic fixture workers were exercised.
+
+### Review follow-up: immediate descendant assertion accepts orphan zombies
+
+- Test-only refinement uses Darwin `KERN_PROC_PID` to accept either ESRCH or a confirmed zombie immediately after `read` returns. The directly owned launcher still must be absent/reaped. No polling or grace period was added, and a live descendant still fails.
+- `./test-reader-media.sh`: exit 0, both contract and worker lifecycle PASS lines. `git diff --check`: passed.

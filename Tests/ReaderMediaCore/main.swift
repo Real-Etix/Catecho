@@ -88,7 +88,14 @@ func rejects(_ body: () throws -> Void) { do { try body(); fatalError("Expected 
    let pid = Int32((trace["pid"] as! NSNumber).intValue)
    check(kill(pid, 0) == -1 && errno == ESRCH, "Worker reaped: \(mode)")
    for child in trace["children"] as! [NSNumber] {
-    check(kill(child.int32Value, 0) == -1 && errno == ESRCH, "Child stopped before read returns: \(mode)")
+    var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, child.int32Value]
+    var info = kinfo_proc()
+    var size = MemoryLayout<kinfo_proc>.stride
+    let inspected = sysctl(&mib, u_int(mib.count), &info, &size, nil, 0) == 0
+    let absent = kill(child.int32Value, 0) == -1 && errno == ESRCH
+    // launchd owns orphan zombies; they cannot execute or access the temp directory.
+    let zombie = inspected && size == MemoryLayout<kinfo_proc>.stride && Int32(info.kp_proc.p_stat) == SZOMB
+    check(absent || zombie, "Child stopped before read returns: \(mode)")
    }
   }
   for mode in ["success", "orphan"] { let result = try await adapter(mode).read(request); check(result.kind == .transcript, "Fake worker result"); try cleaned(mode) }
