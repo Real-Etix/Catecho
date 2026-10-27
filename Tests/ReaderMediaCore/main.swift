@@ -48,8 +48,64 @@ func rejects(_ body: () throws -> Void) { do { try body(); fatalError("Expected 
   let invalidSegments: [[ReaderTranscript.Segment]] = [[], [.init(start: -1, end: 2, text: "x")], [.init(start: 2, end: 1, text: "x")], [.init(start: .nan, end: 2, text: "x")], [.init(start: 0, end: 7201, text: "x")], [.init(start: 0, end: 2, text: " ")], [.init(start: 3, end: 4, text: "x"), .init(start: 1, end: 2, text: "y")], [.init(start: 0, end: 2, text: String(repeating: "界", count: 26667))]]
   for segments in invalidSegments { rejects { _ = try transcript(segments).capture(for: request) } }
   rejects { _ = try transcript(good.segments, source: "https://www.youtube.com/watch?v=00000000000").capture(for: request) }
+  try transcriptFormattingTests(request: request)
   print("PASS media request, transcript limits, Unicode, scope and source timestamp mapping")
   try await processTests(request: request, good: good, root: root)
+ }
+ static func transcriptFormattingTests(request: ReaderMediaRequest) throws {
+  func capture(_ segments: [ReaderTranscript.Segment]) throws -> ReaderCapture {
+   try ReaderTranscript(schemaVersion: 1, title: " Synthetic ", sourceURL: request.value, language: "zh", method: "captions", segments: segments).capture(for: request)
+  }
+  func rejected(_ segments: [ReaderTranscript.Segment], containing message: String) {
+   do { _ = try capture(segments); fatalError("Expected transcript rejection: \(message)") }
+   catch { check(error.localizedDescription.contains(message), "Expected \(message), got \(error)") }
+  }
+  let defaultCapture = try capture([
+   .init(start: 0.5, end: 8.2, text: " First\n words "),
+   .init(start: 3, end: 4, text: "overlap"),
+   .init(start: 13.2, end: 14, text: "five second gap"),
+   .init(start: 19.1, end: 20, text: "new passage"),
+   .init(start: 20, end: 50, text: "thirty second boundary")
+  ])
+  check(defaultCapture.text == "[00:00:00–00:00:14] First words overlap five second gap\n\n[00:00:19–00:00:20] new passage\n\n[00:00:20–00:00:50] thirty second boundary", "Normal grouping, gap, maximum end and rounded timestamps remain unchanged")
+  let largeCue = String(repeating: "界", count: 220)
+  check(try capture([.init(start: 0, end: 1, text: largeCue), .init(start: 1, end: 2, text: "tail")]).text == "[00:00:00–00:00:01] \(largeCue)\n\n[00:00:01–00:00:02] tail", "A cue larger than the normal passage target is never split or lost")
+  let boundaryText = String(repeating: "b", count: 590) + " " + String(repeating: "c", count: 9)
+  check(try capture([.init(start: 0, end: 1, text: String(repeating: "b", count: 590)), .init(start: 1, end: 2, text: String(repeating: "c", count: 9)), .init(start: 2, end: 3, text: "tail")]).text == "[00:00:00–00:00:02] \(boundaryText)\n\n[00:00:02–00:00:03] tail", "Normal grouping preserves the exact 600-byte content boundary")
+  let largestFittingCue = String(repeating: "界", count: 26659) + "a"
+  let exactLimit = try capture([.init(start: 0, end: 1, text: largestFittingCue)])
+  check(exactLimit.text.utf8.count == 80_000 && exactLimit.text.hasSuffix(largestFittingCue), "A whole cue beyond every grouping target may fit exactly at the rendered byte limit")
+  func dense(_ characters: Int) -> [ReaderTranscript.Segment] {
+   (0..<725).map { index in
+    let start = Double(index * 6 + (index >= 400 ? 12 : 0)) + 0.25
+    return .init(start: start, end: start + 1.5, text: String(format: "cue%04d ", index) + String(repeating: "界", count: characters) + "!")
+   }
+  }
+  let nearLimit = dense(32)
+  // 76,125 raw bytes fit at ten cues per passage; 78,300 need twenty.
+  for (segments, passageCount, firstEnd, gapPassage) in [(nearLimit, 73, "00:00:56", 40), (dense(33), 37, "00:01:56", 20)] {
+   let result = try capture(segments)
+   let document = try ReaderDocument(capture: result)
+   check(result.text.utf8.count <= ReaderCapture.maximumTextBytes, "Fallback stays within rendered UTF-8 limit")
+   check(document.passages.count == passageCount, "Use the first fitting bounded passage size")
+   let recovered = document.passages.map { String($0.text.components(separatedBy: "] ")[1]) }.joined(separator: " ")
+   check(recovered == segments.map(\.text).joined(separator: " "), "Every Unicode word and cue stays in order through regrouping")
+   check(document.passages[0].text.hasPrefix("[00:00:00–\(firstEnd)] "), "Fallback passage timing covers all its cues")
+   check(document.passages[gapPassage].text.hasPrefix("[00:40:12–"), "Fallback retains gaps over five seconds")
+   check(result.title == "Synthetic · captions" && result.sourceURL == request.value, "Fallback retains transcript attribution")
+   check(ReaderMediaTimestamp.link(for: document.passages[gapPassage], in: document)?.absoluteString == request.value + "&t=2412", "Regrouped timestamps keep canonical seek links")
+  }
+  rejected(nearLimit + [.init(start: .nan, end: 4400, text: "invalid tail")], containing: "timestamps are invalid")
+  rejected(nearLimit + [.init(start: 0, end: 1, text: "out of order tail")], containing: "timestamps are invalid")
+  rejected(nearLimit + [.init(start: 4400, end: 4401, text: " \n\t ")], containing: "transcript is empty")
+  rejected(nearLimit + [.init(start: 4400, end: 4401, text: String(repeating: " ", count: 4000) + "word")], containing: "Choose shorter media")
+  rejected([.init(start: 0, end: 1, text: String(repeating: "界", count: 26667))], containing: "Choose shorter media")
+  rejected([.init(start: 0, end: 1, text: "word" + String(repeating: " ", count: 80_000))], containing: "Choose shorter media")
+  rejected([.init(start: 0, end: 1, text: String(repeating: "界", count: 26666))], containing: "Choose shorter media")
+  let separated = (0..<1000).map { ReaderTranscript.Segment(start: Double($0 * 7), end: Double($0 * 7 + 1), text: String(repeating: "x", count: 60)) }
+  rejected(separated, containing: "Choose shorter media")
+  rejected(Array(repeating: .init(start: 0, end: 1, text: "x"), count: 20_001), containing: "invalid transcript")
+  print("PASS lossless bounded transcript formatting, first-fitting passages, raw and rendered UTF-8 limits, full-tail validation")
  }
  static func processTests(request: ReaderMediaRequest, good: ReaderTranscript, root: URL) async throws {
   setenv("OPENAI_API_KEY", "synthetic-do-not-forward", 1)

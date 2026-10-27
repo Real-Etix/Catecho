@@ -76,11 +76,8 @@ struct ReaderTranscript: Codable, Sendable {
               sourceURL == (request.kind == "url" ? request.value : nil) else {
             throw ReaderError("The media worker returned an invalid transcript or source.")
         }
-        var paragraphs: [String] = []
-        var start = 0.0, end = 0.0, text = "", previous = -1.0, bytes = 0
-        func flush() {
-            if !text.isEmpty { paragraphs.append("[\(Self.timestamp(start.rounded(.down)))–\(Self.timestamp(end.rounded(.up)))] \(text)") }
-        }
+        var normalizedSegments: [Segment] = []
+        var previous = -1.0, bytes = 0
         for segment in segments {
             guard segment.start.isFinite, segment.end.isFinite, segment.start >= 0,
                   segment.end > segment.start, segment.end <= 7200, segment.start >= previous else {
@@ -91,18 +88,38 @@ struct ReaderTranscript: Codable, Sendable {
             guard !normalized.isEmpty, bytes <= ReaderCapture.maximumTextBytes else {
                 throw ReaderError("The transcript is empty or exceeds 80,000 UTF-8 bytes. Choose shorter media.")
             }
-            if !text.isEmpty && (text.utf8.count + normalized.utf8.count + 1 > 600 || segment.end - start > 30 || segment.start - end > 5) {
-                flush(); text = ""
-            }
-            if text.isEmpty { start = segment.start; end = segment.end; text = normalized }
-            else { end = max(end, segment.end); text += " " + normalized }
+            normalizedSegments.append(Segment(start: segment.start, end: segment.end, text: normalized))
             previous = segment.start
         }
-        flush()
+        var renderedText: String?
+        // Retry formatting only after every raw cue has passed the original limits.
+        for (maximumGroupBytes, maximumGroupDuration) in [(600, 30.0), (1_200, 60.0), (2_400, 120.0)] {
+            var paragraphs: [String] = []
+            var start = 0.0, end = 0.0, text = ""
+            func flush() {
+                if !text.isEmpty { paragraphs.append("[\(Self.timestamp(start.rounded(.down)))–\(Self.timestamp(end.rounded(.up)))] \(text)") }
+            }
+            for segment in normalizedSegments {
+                if !text.isEmpty && (text.utf8.count + segment.text.utf8.count + 1 > maximumGroupBytes || segment.end - start > maximumGroupDuration || segment.start - end > 5) {
+                    flush(); text = ""
+                }
+                if text.isEmpty { start = segment.start; end = segment.end; text = segment.text }
+                else { end = max(end, segment.end); text += " " + segment.text }
+            }
+            flush()
+            let candidate = paragraphs.joined(separator: "\n\n")
+            if candidate.utf8.count <= ReaderCapture.maximumTextBytes {
+                renderedText = candidate
+                break
+            }
+        }
+        guard let renderedText else {
+            throw ReaderError("The formatted transcript exceeds 80,000 UTF-8 bytes. Choose shorter media.")
+        }
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         return try ReaderCapture(schemaVersion: 1, kind: .transcript,
             title: (name.isEmpty ? "Media" : name) + (method == "captions" ? " · captions" : " · local transcription"),
-            text: paragraphs.joined(separator: "\n\n"), sourceURL: sourceURL).validated()
+            text: renderedText, sourceURL: sourceURL).validated()
     }
 
     private static func timestamp(_ seconds: Double) -> String {
