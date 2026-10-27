@@ -69,7 +69,7 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
       return Array.isArray(snippet.runs)&&snippet.runs.every(run=>run&&typeof run==='object'&&typeof run.text==='string')?snippet.runs.map(run=>run.text).join(''):'';
     };
     // Fixed slot/mask order only; never emit provider field names or values.
-    const cueFields=['snippet','text','transcriptText','content','formattedText'];
+    const cueFields=['snippet','text','transcriptText','content','formattedText','simpleText'];
     const valueType = value => value==null?0:typeof value==='string'?1:Array.isArray(value)?3:typeof value==='object'?2:4;
     const fieldMask = (value,fields) => fields.reduce((mask,key,index)=>mask|(value!=null&&Object.hasOwn(value,key)?1<<index:0),0);
     let emptyCueRecorded=false;
@@ -276,7 +276,7 @@ export function sanitizeVideoDiagnostics(value) {
     const n=value[key];
     if(Number.isSafeInteger(n)&&n>=0&&(!key.endsWith('Status') || n===0 || (n>=100&&n<=599)))result[key]=Math.min(n,max);
   }
-  const cueBounds={cueKind:2,cueFields:31,cuePartFields:15,cueRuns:20001,cueRunType:4,cueRunFields:7,cueType0:4,cueType1:4,cueType2:4,cueType3:4,cueType4:4,cueBytes0:80001,cueBytes1:80001,cueBytes2:80001,cueBytes3:80001,cueBytes4:80001};
+  const cueBounds={cueKind:2,cueFields:63,cuePartFields:15,cueRuns:20001,cueRunType:4,cueRunFields:7,cueType0:4,cueType1:4,cueType2:4,cueType3:4,cueType4:4,cueType5:4,cueBytes0:80001,cueBytes1:80001,cueBytes2:80001,cueBytes3:80001,cueBytes4:80001,cueBytes5:80001};
   for(const [key,max]of Object.entries(cueBounds)){
     const n=value[key];
     if(Number.isSafeInteger(n)&&n>=(key==='cueKind'?1:0)&&n<=max)result[key]=n;
