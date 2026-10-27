@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 const handlers = {}, calls = [];
 globalThis.chrome = {
-  runtime: {onInstalled:{addListener: fn => handlers.installed=fn}, onMessage:{addListener:fn=>handlers.message=fn},
+  runtime: {onConnect:{addListener:fn=>handlers.connect=fn}, onInstalled:{addListener: fn => handlers.installed=fn}, onMessage:{addListener:fn=>handlers.message=fn},
     sendNativeMessage: async (...args) => { calls.push(['native',...args]); return {ok:true}; }},
   contextMenus: {onClicked:{addListener:fn=>handlers.context=fn}, create: value=>calls.push(['menu',value]), removeAll: async()=>{}},
   commands: {onCommand:{addListener:fn=>handlers.command=fn}},

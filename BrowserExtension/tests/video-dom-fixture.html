@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><body>
+<a id="source" target="_blank" rel="noreferrer noopener"></a><p id="status"></p><button id="enable" hidden>Enable</button><button id="cancel">Cancel</button><pre id="result">RUNNING</pre>
+<script>
+async function runVideoDOMTests(readVideoPage,mountVideoJobPage) {
+  const check=(value,message)=>{if(!value)throw Error(message);};
+  const sourceURL='https://www.youtube.com/watch?v=XSfmOH_xVSU';
+  const player={videoDetails:{videoId:'XSfmOH_xVSU',lengthSeconds:'120',title:'Synthetic XML'}};
+  const parsed=await readVideoPage({sourceURL,snapshot:{player,captionData:'<transcript><text start="1" dur="2">中文 &amp; speech</text><text start="5" dur="1">Second cue</text></transcript>'}});
+  check(parsed.state==='success','actual DOMParser XML parsing failed');
+  check(parsed.transcript.segments[0].text==='中文 & speech','XML entities and Chinese not preserved');
+  check(parsed.duration===120 && parsed.transcript.segments[1].end===6,'full duration became last cue');
+  const malformed=await readVideoPage({sourceURL,snapshot:{player,captionData:'<transcript><text start="1">unclosed'}});
+  check(malformed.state==='error','malformed XML accepted');
+  let receive,disconnect,permissions=0,connections=0;const sent=[];
+  const port={onMessage:{addListener:f=>receive=f},onDisconnect:{addListener:f=>disconnect=f},postMessage:m=>sent.push(m)};
+  const api={runtime:{connect:()=>{connections++;return port;}},permissions:{request:async value=>{check(value.origins[0]==='https://www.youtube.com/*','wrong site grant');permissions++;return true;}}};
+  mountVideoJobPage(api,document);
+  receive({state:'permission',sourceURL:'<img src=x onerror="throw 1">',origins:['https://www.youtube.com/*']});
+  check(!document.querySelector('#source img'),'provider source HTML injected');
+  check(!document.querySelector('#source').hasAttribute('href'),'unsafe source link accepted');
+  check(document.querySelector('#source').textContent.startsWith('<img'),'source not displayed as plain text');
+  check(permissions===0,'permission requested without user gesture');
+  document.querySelector('#enable').click();await Promise.resolve();await Promise.resolve();
+  check(permissions===1 && sent[0].granted===true,'enable action did not request permission');
+  receive({state:'preparing',reason:'chrome_verification'});
+  check(document.querySelector('#status').textContent.includes('human verification'),'verification guidance missing');
+  receive({state:'error',error:'chrome_no_captions'});receive({state:'closed',success:false});disconnect();
+  check(document.querySelector('#status').textContent.includes('complete caption transcript is not available'),'caption error lost on close');
+  check(connections===1,'failed job silently reconnected');
+  document.querySelector('#result').textContent='PASS: actual XML DOM parsing, malformed XML, safe job-page text, gesture permission, verification/error lifecycle';
+}
+</script>

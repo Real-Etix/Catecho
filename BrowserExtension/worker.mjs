@@ -1,4 +1,7 @@
 import {captureCurrentPage, validateCapture} from './capture.mjs';
+import {installVideoJobs} from './video-orchestrator.mjs';
+
+installVideoJobs(chrome);
 
 export async function sendCapture(capture) {
   validateCapture(capture);

@@ -7,7 +7,7 @@ import sys
 import tempfile
 
 repo = Path(__file__).resolve().parents[2]
-expected = {'manifest.json', 'capture.mjs', 'worker.mjs', 'popup.html', 'popup.css', 'popup.mjs'}
+expected = {'manifest.json', 'capture.mjs', 'worker.mjs', 'popup.html', 'popup.css', 'popup.mjs', 'video-job.html', 'video-job.mjs', 'video-reader.mjs', 'video-orchestrator.mjs'}
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
     script = root / 'package-browser-extension.py'
@@ -31,6 +31,12 @@ with tempfile.TemporaryDirectory() as tmp:
     manifest = json.loads((output / 'manifest.json').read_text())
     assert (output / manifest['background']['service_worker']).is_file()
     assert (output / manifest['action']['default_popup']).is_file()
+    assert manifest['version'] == '0.2.0'
+    assert set(manifest['optional_host_permissions']) == {'https://www.youtube.com/*', 'https://www.bilibili.com/*', 'https://api.bilibili.com/*', 'https://*.hdslb.com/*'}
+    assert set(manifest['permissions']) == {'activeTab', 'scripting', 'contextMenus', 'nativeMessaging'}
+    assert 'externally_connectable' not in manifest
+    for name in ('video-job.html', 'video-job.mjs', 'video-reader.mjs', 'video-orchestrator.mjs'):
+        assert (output / name).is_file()
     for name in expected:
         assert (output / name).read_bytes() == (source / name).read_bytes()
     assert (cache / 'fixture.pyc').read_bytes() == b'synthetic cache'

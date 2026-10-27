@@ -4,7 +4,8 @@ import argparse
 from pathlib import Path
 import shutil
 
-ASSETS = ('manifest.json', 'capture.mjs', 'worker.mjs', 'popup.html', 'popup.css', 'popup.mjs')
+ASSETS = ('manifest.json', 'capture.mjs', 'worker.mjs', 'popup.html', 'popup.css', 'popup.mjs',
+          'video-job.html', 'video-job.mjs', 'video-reader.mjs', 'video-orchestrator.mjs')
 
 
 def package(source, output):
