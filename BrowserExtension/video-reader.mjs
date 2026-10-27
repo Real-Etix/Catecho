@@ -83,7 +83,8 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
         if(list.continuations?.length || !Array.isArray(list.initialSegments) || !list.initialSegments.length || list.initialSegments.length>20000 || list.initialSegments.some(x=>!x.transcriptSegmentRenderer && !x.transcriptSegmentViewModel)) return null;
         diagnostics.reason='parsed';diagnostics.segments=list.initialSegments.length;
         return list.initialSegments.map(x=>{
-          const item=x.transcriptSegmentRenderer||x.transcriptSegmentViewModel,text=snippetText(item.snippet);
+          const isViewModel=!!x.transcriptSegmentViewModel,item=x.transcriptSegmentRenderer||x.transcriptSegmentViewModel;
+          const text=isViewModel&&Object.hasOwn(item,'simpleText')?(typeof item.simpleText==='string'?item.simpleText:''):snippetText(item.snippet);
           if(!text.trim()&&!emptyCueRecorded){
             emptyCueRecorded=true;
             diagnostics.cueKind=x.transcriptSegmentRenderer?1:2;

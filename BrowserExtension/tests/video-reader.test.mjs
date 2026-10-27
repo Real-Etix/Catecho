@@ -63,6 +63,31 @@ test('new full transcript view-model list is accepted without relying on visible
  const transcriptData={transcriptSegmentListRenderer:{initialSegments:[{transcriptSegmentViewModel:{startMs:'1000',endMs:'2000',snippet:{content:'新版完整字幕'}}}]}};
  assert.equal((await parse({player:player(),transcriptData})).transcript?.segments[0]?.text,'新版完整字幕');
 });
+test('view-model direct simpleText accepts synthetic English and Chinese cues with timings',async()=>{
+ const initialSegments=[
+  {transcriptSegmentViewModel:{startMs:'1000',endMs:'2000',simpleText:'English cue'}},
+  {transcriptSegmentViewModel:{startMs:'2000',endMs:'3500',simpleText:'中文字幕'}}
+ ];
+ const result=await parse({player:player(),transcriptData:{transcriptSegmentListRenderer:{initialSegments}}});
+ assert.equal(result.state,'success');
+ assert.deepEqual(result.transcript.segments.map(({start,end,text})=>({start,end,text})),[
+  {start:1,end:2,text:'English cue'},{start:2,end:3.5,text:'中文字幕'}
+ ]);
+});
+test('malformed or empty direct view-model simpleText rejects the full list',async()=>{
+ for(const simpleText of [null,{},'']){
+  const initialSegments=[
+   {transcriptSegmentViewModel:{startMs:'0',endMs:'1000',simpleText,snippet:{content:'must not fall back'}}}
+  ];
+  assert.equal((await parse({player:player(),transcriptData:{transcriptSegmentListRenderer:{initialSegments}}})).error,'chrome_no_captions');
+ }
+});
+test('renderer ignores unsupported top-level simpleText and still parses snippet',async()=>{
+ const result=await parse({player:player(),transcriptData:{transcriptSegmentListRenderer:{initialSegments:[
+  {transcriptSegmentRenderer:{startMs:'0',endMs:'1000',simpleText:'unsupported',snippet:{content:'legacy renderer cue'}}}
+ ]}}});
+ assert.equal(result.transcript?.segments[0]?.text,'legacy renderer cue');
+});
 test('YouTube watch-page recovery runs once across repeated polls without player metadata',async()=>{
  const saved=Object.fromEntries(['location','document','ytInitialPlayerResponse','fetch','__catechoVideoReads'].map(key=>[key,globalThis[key]]));
  const calls=[];
@@ -279,13 +304,13 @@ test('validation diagnostics identify the rejected bound without exposing cue te
 test('first empty full-transcript cue reports numeric view-model shape without extracting alternate text',async()=>{
  const initialSegments=[
   {transcriptSegmentRenderer:{startMs:'0',endMs:'1000',snippet:'valid'}},
-  {transcriptSegmentViewModel:{startMs:'1000',endMs:'2000',text:{content:'PRIVATE alternate text'}}},
+  {transcriptSegmentViewModel:{startMs:'1000',endMs:'2000',text:{content:'PRIVATE alternate text'},simpleText:[]}},
   {transcriptSegmentRenderer:{startMs:'2000',endMs:'3000',snippet:{runs:['PRIVATE malformed run']}}}
  ];
  const result=await parse({player:player(),transcriptData:{transcriptSegmentListRenderer:{initialSegments}}});
  assert.equal(result.state,'error');assert.equal(result.diagnostics.reason,'text_empty');assert.equal(result.diagnostics.validationIndex,1);
  const shape=Object.fromEntries(Object.entries(result.diagnostics).filter(([key])=>key.startsWith('cue')));
- assert.deepEqual(shape,{cueKind:2,cueFields:2,cueType0:0,cueType1:2,cueType2:0,cueType3:0,cueType4:0,cueType5:0,cuePartFields:0,cueRuns:0,cueRunType:0,cueRunFields:0});
+ assert.deepEqual(shape,{cueKind:2,cueFields:34,cueType0:0,cueType1:2,cueType2:0,cueType3:0,cueType4:0,cueType5:3,cuePartFields:0,cueRuns:0,cueRunType:0,cueRunFields:0});
  assert.doesNotMatch(JSON.stringify(result.diagnostics),/PRIVATE|snippet|transcriptText|formattedText|content/);
  assert.deepEqual(module.sanitizeVideoDiagnostics(result.diagnostics),result.diagnostics);
 });
@@ -307,12 +332,12 @@ test('cue shape sanitizer allows only explicit integer codes and bounds',()=>{
  assert.deepEqual(module.sanitizeVideoDiagnostics(Object.fromEntries(Object.entries(maxima).map(([key,max])=>[key,max+1]))),{});
  assert.deepEqual(module.sanitizeVideoDiagnostics({cueKind:0,cueType6:1,cueBytes6:1,cueRaw:'PRIVATE',cueFieldNames:['snippet'],snippet:{content:'PRIVATE'}}),{});
 });
-test('direct view-model simpleText reports slot five without changing extraction',async()=>{
- const simpleText='PRIVATE 私';
+test('malformed direct view-model simpleText reports slot five without exposing cue contents',async()=>{
+ const simpleText={private:'PRIVATE 私'};
  const result=await parse({player:player(),transcriptData:{transcriptSegmentListRenderer:{initialSegments:[{transcriptSegmentViewModel:{startMs:'0',endMs:'1000',simpleText}}]}}});
  assert.equal(result.state,'error');assert.equal(result.diagnostics.reason,'text_empty');
  assert.equal(result.diagnostics.cueKind,2);assert.equal(result.diagnostics.cueFields,32);
- assert.equal(result.diagnostics.cueType5,1);assert.equal(result.diagnostics.cueBytes5,new TextEncoder().encode(simpleText).length);
+ assert.equal(result.diagnostics.cueType5,2);assert.equal(result.diagnostics.cueBytes5,undefined);
  assert.doesNotMatch(JSON.stringify(result.diagnostics),/PRIVATE|私|simpleText/);
  assert.deepEqual(module.sanitizeVideoDiagnostics(result.diagnostics),result.diagnostics);
 });
