@@ -7,7 +7,7 @@ struct ReaderError: LocalizedError, Sendable {
 }
 
 struct ReaderCapture: Codable, Sendable {
-    enum Kind: String, Codable, Sendable { case selection, page, screen, clipboard }
+    enum Kind: String, Codable, Sendable { case selection, page, screen, clipboard, transcript }
     static let maximumTextBytes = 80_000
     static let maximumTransportBytes = 256 * 1024
     let schemaVersion: Int
