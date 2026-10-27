@@ -6,7 +6,8 @@ import os
 from pathlib import Path
 import re
 import shlex
-import shutil
+import stat
+import tempfile
 import sys
 
 
@@ -14,7 +15,7 @@ def private_directory(path):
     if path.is_symlink():
         raise ValueError("Installation directory must not be a symlink.")
     path.mkdir(parents=True, exist_ok=True, mode=0o700)
-    if path.stat().st_uid != os.getuid():
+    if not stat.S_ISDIR(path.stat().st_mode) or path.stat().st_uid != os.getuid():
         raise ValueError("Installation directory must be owned by you.")
     path.chmod(0o700)
 
@@ -29,18 +30,32 @@ def install(extension_id, app, manifest_directory, support_directory):
     for directory in (support_directory, manifest_directory):
         private_directory(directory)
     host = support_directory / "native_host.py"
+    jobs = support_directory / "video_jobs.py"
+    config = support_directory / "browser.json"
     launcher = support_directory / "catecho-reader-host"
     manifest_path = manifest_directory / "com.catecho.reader.json"
-    for file in (host, launcher, manifest_path):
-        if file.is_symlink():
-            raise ValueError("Installation files must not be symlinks.")
-    shutil.copyfile(Path(__file__).with_name("native_host.py"), host)
-    host.chmod(0o600)
-    launcher.write_text("#!/bin/sh\nexec " + " ".join(shlex.quote(part) for part in (sys.executable, str(host), "--app", str(app))) + ' "$@"\n')
-    launcher.chmod(0o700)
-    manifest_path.write_text(json.dumps({"name": "com.catecho.reader", "description": "Catecho reader capture", "path": str(launcher),
-                                         "type": "stdio", "allowed_origins": ["chrome-extension://" + extension_id + "/"]}, indent=2) + "\n")
-    manifest_path.chmod(0o600)
+    for file in (host, jobs, config, launcher, manifest_path):
+        try:
+            info = file.lstat()
+        except FileNotFoundError:
+            continue
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
+            raise ValueError("Installation files must be owned, single-link regular files.")
+    def publish(path, data, mode=0o600):
+        fd, temporary = tempfile.mkstemp(prefix=".install-", dir=path.parent)
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                os.fchmod(handle.fileno(), mode)
+                handle.write(data); handle.flush(); os.fsync(handle.fileno())
+            os.replace(temporary, path)
+        finally:
+            if os.path.exists(temporary): os.unlink(temporary)
+    publish(host, Path(__file__).with_name("native_host.py").read_bytes())
+    publish(jobs, Path(__file__).with_name("video_jobs.py").read_bytes())
+    publish(config, (json.dumps({"schemaVersion": 1, "extensionID": extension_id}) + "\n").encode())
+    publish(launcher, ("#!/bin/sh\nexec " + " ".join(shlex.quote(part) for part in (sys.executable, str(host), "--app", str(app))) + ' "$@"\n').encode(), 0o700)
+    publish(manifest_path, (json.dumps({"name": "com.catecho.reader", "description": "Catecho reader capture", "path": str(launcher),
+                                         "type": "stdio", "allowed_origins": ["chrome-extension://" + extension_id + "/"]}, indent=2) + "\n").encode())
     return manifest_path
 
 

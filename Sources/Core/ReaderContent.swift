@@ -2,8 +2,9 @@ import Foundation
 
 struct ReaderError: LocalizedError, Sendable {
     let message: String
+    let code: String?
     var errorDescription: String? { message }
-    init(_ message: String) { self.message = message }
+    init(_ message: String, code: String? = nil) { self.message = message; self.code = code }
 }
 
 struct ReaderCapture: Codable, Sendable {

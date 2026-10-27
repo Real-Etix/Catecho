@@ -105,7 +105,9 @@ func rejects(_ body: () throws -> Void) { do { try body(); fatalError("Expected 
   }
   for mode in ["success", "orphan"] { let result = try await adapter(mode).read(request); check(result.kind == .transcript, "Fake worker result"); try cleaned(mode) }
   for mode in ["failure", "sleep", "flood", "missing", "symlink", "oversized", "malformed"] {
-   do { _ = try await adapter(mode).read(request); fatalError("Expected worker failure: \(mode)") } catch {}
+   do { _ = try await adapter(mode).read(request); fatalError("Expected worker failure: \(mode)") }
+   catch let error as ReaderError { if mode == "failure" { check(error.code == "access_unavailable", "Typed access failure") } }
+   catch {}
    try cleaned(mode)
   }
   let neverStarted = Task { () -> ReaderCapture in

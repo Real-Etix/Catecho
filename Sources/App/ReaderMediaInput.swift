@@ -59,13 +59,60 @@ import UniformTypeIdentifiers
         FileManager.default.isExecutableFile(atPath: runtime.appendingPathComponent("venv/bin/python3").path)
             && (try? runtime.appendingPathComponent("config.json").resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
     }
-    static func reader() throws -> ReaderMediaProcess {
+    static func reader() throws -> any ReaderMediaReading {
         let runtime = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/CatechoReader/MediaRuntime")
         let python = runtime.appendingPathComponent("venv/bin/python3")
         guard runtimeIsReady(runtime) else {
             throw ReaderError("Media transcription needs one-time setup. Run in Terminal:\n\n" + setupCommand)
         }
         guard let resource = Bundle.main.resourceURL else { throw ReaderError("Media worker resources are unavailable. Rebuild Catecho.") }
-        return ReaderMediaProcess(pythonURL: python, workerURL: resource.appendingPathComponent("ReaderMedia/worker.py"), runtimeURL: runtime)
+        let support = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/CatechoReader")
+        return ReaderMediaFallback(
+            publicReader: ReaderMediaProcess(pythonURL: python, workerURL: resource.appendingPathComponent("ReaderMedia/worker.py"), runtimeURL: runtime),
+            chromeReader: ReaderBrowserVideo(supportRoot: support, launcher: { url in try await openChromeJob(url) }))
+    }
+
+    private static func openChromeJob(_ url: URL) async throws {
+        guard url.scheme == "chrome-extension", url.path == "/video-job.html", url.query == nil,
+              let chrome = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") else {
+            throw ReaderError("Google Chrome is required for browser captions. Install Chrome and set up Read with Catecho, then retry.", code: "chrome_setup")
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        let gate = ReaderChromeLaunchGate()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                guard gate.install(continuation) else { return }
+                NSWorkspace.shared.open([url], withApplicationAt: chrome, configuration: configuration) { _, error in
+                    if error != nil {
+                        gate.finish(.failure(ReaderError("Google Chrome could not open the caption job. Check Chrome and Read with Catecho setup, then retry.", code: "chrome_failed")))
+                    } else { gate.finish(.success(())) }
+                }
+            }
+        } onCancel: { gate.finish(.failure(CancellationError())) }
+    }
+}
+
+// NSWorkspace cannot cancel an OS open request. Resume the owned Swift task on
+// cancellation and ignore a late callback; an expired/removed request cannot be claimed.
+private final class ReaderChromeLaunchGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Error>?
+    private var result: Result<Void, Error>?
+    func install(_ value: CheckedContinuation<Void, Error>) -> Bool {
+        lock.lock()
+        if let result { lock.unlock(); value.resume(with:result); return false }
+        continuation = value
+        lock.unlock()
+        return true
+    }
+    func finish(_ value: Result<Void, Error>) {
+        lock.lock()
+        guard result == nil else { lock.unlock(); return }
+        result = value
+        let waiting = continuation
+        continuation = nil
+        lock.unlock()
+        waiting?.resume(with:value)
     }
 }

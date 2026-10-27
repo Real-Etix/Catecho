@@ -173,6 +173,6 @@ struct ReaderMediaProcess: ReaderMediaReading {
             "too_large": "The media or transcript exceeds the size limit. Choose a shorter or smaller file.",
             "too_long": "Media exceeds the two-hour limit. Choose a shorter clip."
         ]
-        return ReaderError(messages[code] ?? "Media preparation failed. Try a supported local file or check the one-time media setup.")
+        return ReaderError(messages[code] ?? "Media preparation failed. Try a supported local file or check the one-time media setup.", code: code)
     }
 }
