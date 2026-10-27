@@ -35,6 +35,14 @@ class BilibiliPageTests(unittest.TestCase):
         self.assertEqual(result['formats'][0]['vcodec'], 'none')
         self.assertEqual(result['webpage_url'], URL)
 
+    def test_audio_requests_full_range_with_existing_downloader(self):
+        from yt_dlp import YoutubeDL
+        info=bilibili_page.parse_audio_info(html(*fixture()),URL)
+        with YoutubeDL({'format':'bestaudio[ext=m4a]/bestaudio/best','quiet':True,'no_warnings':True,'proxy':'','cachedir':False}) as downloader:
+            selected=downloader.process_ie_result(info,download=False)
+        self.assertEqual(selected['http_headers'].get('Range'),'bytes=0-')
+        self.assertEqual(selected['duration'],30)
+
     def test_mismatch_and_preview_cannot_fall_back_to_another_part(self):
         mutations = [
             lambda s,p:s['videoData'].update(bvid='BV0000000000'),

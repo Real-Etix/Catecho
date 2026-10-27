@@ -104,7 +104,10 @@ def parse_audio_info(body, source_url):
             continue
         formats.append({'url': url, 'ext': 'm4a', 'vcodec': 'none',
                         'format_id': str(audio.get('id', len(formats))),
-                        'http_headers': {'Referer': 'https://www.bilibili.com/', 'User-Agent': UA}})
+                        # This public CDN rejects plain GET with HTTP567 but
+                        # serves the same audio via an ordinary HTTP range.
+                        'http_headers': {'Referer': 'https://www.bilibili.com/',
+                                         'User-Agent': UA, 'Range': 'bytes=0-'}})
     if not formats:
         return None
     return {'id': f'{identity}_p{part}', 'title': 'Video', 'duration': duration,
