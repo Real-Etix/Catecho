@@ -33,6 +33,93 @@ test('complete initialSegments extract only supported YouTube snippet text forms
  assert.equal(result.state,'success');
  assert.deepEqual(result.transcript.segments.map(segment=>segment.text),snippets.map(([,text])=>text));
 });
+const legacyCue=(startMs,endMs,snippet={})=>({transcriptSegmentRenderer:{startMs,endMs,snippet}});
+const transcriptSnapshot=initialSegments=>({player:player(),transcriptData:{transcriptSegmentListRenderer:{initialSegments}}});
+test('complete legacy transcript removes an explicitly blank opening cue after validating it',async()=>{
+ const snapshot=transcriptSnapshot([
+  legacyCue('0','5270'),legacyCue('5270','7000',{runs:[{text:'English cue'}]}),
+  legacyCue('7000','9000',{simpleText:'中文字幕'})
+ ]);
+ // MAIN-world serialization must retain every dependency used by this compatibility path.
+ const isolatedReader=Function(`return (${module.readVideoPage.toString()})`)();
+ const result=await isolatedReader({sourceURL:yt,snapshot});
+ assert.equal(result.state,'success');
+ assert.deepEqual(result.transcript,{schemaVersion:1,sourceURL:yt,title:'讲座',method:'captions',segments:[
+  {start:5.27,end:7,text:'English cue'},{start:7,end:9,text:'中文字幕'}
+ ]});
+ assert.equal(result.duration,4712);
+});
+test('complete legacy transcript validates then removes middle and final blank cues',async()=>{
+ const result=await parse(transcriptSnapshot([
+  legacyCue(0,1000,'First'),legacyCue(1000,2000),legacyCue(2000,3000,'第二句'),legacyCue(3000,4000)
+ ]));
+ assert.equal(result.state,'success');
+ assert.deepEqual(result.transcript.segments,[{start:0,end:1,text:'First'},{start:2,end:3,text:'第二句'}]);
+});
+test('a complete transcript with only explicit blank cues still fails',async()=>{
+ const result=await parse(transcriptSnapshot([legacyCue(0,1000),legacyCue(1000,2000)]));
+ assert.equal(result.state,'error');assert.equal(result.error,'chrome_no_captions');
+});
+test('explicit blank legacy cues retain all timing checks before removal',async()=>{
+ for(const [reason,start,end]of [
+  ['start_negative',-1,1000],['start_nonfinite','NaN',1000],['end_nonfinite',0,'Infinity'],
+  ['end_not_after_start',1000,1000],['end_not_after_start',1000,500],
+  ['end_over_duration',0,4712001],['start_out_of_order',500,2000]
+ ]){
+  const initialSegments=reason==='start_out_of_order'?[legacyCue(1000,1500,'First'),legacyCue(start,end)]:[legacyCue(start,end),legacyCue(3000,4000,'Readable')];
+  const result=await parse(transcriptSnapshot(initialSegments));
+  assert.equal(result.state,'error',reason);assert.equal(result.diagnostics.reason,reason);
+  assert.equal(result.diagnostics.validationIndex,reason==='start_out_of_order'?1:0);
+ }
+ // The next readable cue must also remain ordered after a valid blank cue.
+ const result=await parse(transcriptSnapshot([legacyCue(2000,3000),legacyCue(1000,2000,'Out of order')]));
+ assert.equal(result.diagnostics.reason,'start_out_of_order');assert.equal(result.diagnostics.validationIndex,1);
+});
+test('blank cue compatibility never accepts malformed or unknown empty text shapes',async()=>{
+ const withSymbol={[Symbol('unknown')]:true},withHidden=Object.defineProperty({},'unknown',{value:true});
+ for(const snippet of [undefined,null,[],new Date(0),new(class Empty {})(),Object.create({unknown:true}),withSymbol,withHidden,
+  '', ' ', 0, false, {unknown:true},{simpleText:''},{content:[]},{runs:[]},{runs:[{text:''}]},
+  {runs:[{text:'before'},{text:7},{text:'after'}]}]){
+  const malformed=legacyCue(0,1000);malformed.transcriptSegmentRenderer.snippet=snippet;
+  const result=await parse(transcriptSnapshot([malformed,legacyCue(1000,2000,'Readable')]));
+  assert.equal(result.state,'error');assert.equal(result.diagnostics.reason,'text_empty');
+ }
+ const missing=legacyCue(0,1000);delete missing.transcriptSegmentRenderer.snippet;
+ assert.equal((await parse(transcriptSnapshot([missing,legacyCue(1000,2000,'Readable')]))).state,'error');
+ for(const item of [{snippet:{}},{simpleText:'',snippet:{}}]){
+  const result=await parse(transcriptSnapshot([{transcriptSegmentViewModel:{startMs:0,endMs:1000,...item}},legacyCue(1000,2000,'Readable')]));
+  assert.equal(result.state,'error');assert.equal(result.diagnostics.reason,'text_empty');
+ }
+});
+test('blank cues cannot make partial, overlong or oversized transcript data acceptable',async()=>{
+ const snapshot=transcriptSnapshot([legacyCue(0,1000),legacyCue(1000,2000,'Readable')]);
+ snapshot.transcriptData.transcriptSegmentListRenderer.continuations=[{}];
+ assert.equal((await parse(snapshot)).diagnostics.reason,'transcript_partial');
+ snapshot.transcriptData.transcriptSegmentListRenderer.continuations=[];
+ snapshot.player=player({videoDetails:{videoId:'XSfmOH_xVSU',lengthSeconds:'7201',title:'Synthetic'}});
+ assert.equal((await parse(snapshot)).diagnostics.reason,'duration_invalid');
+ snapshot.player=player();snapshot.transcriptData.transcriptSegmentListRenderer.initialSegments[1]=legacyCue(1000,2000,'X'.repeat(80001));
+ assert.equal((await parse(snapshot)).diagnostics.reason,'text_limit');
+ snapshot.padding='X'.repeat(1048576);
+ assert.equal((await parse(snapshot)).diagnostics.reason,'response_limit');
+});
+test('blank legacy cues count toward the raw twenty-thousand segment limit',async()=>{
+ const saved=Object.fromEntries(['location','document','ytInitialPlayerResponse','__catechoVideoReads'].map(key=>[key,globalThis[key]]));
+ const initialSegments=[...Array.from({length:19999},()=>legacyCue(0,1000)),legacyCue(1000,2000,'Readable')];
+ try{
+  globalThis.location={href:yt};globalThis.ytInitialPlayerResponse=player({captions:{}});
+  globalThis.document={querySelector:()=>null,querySelectorAll:selector=>selector==='ytd-transcript-renderer'?[{data:{transcriptSegmentListRenderer:{initialSegments}}}]:[]};
+  globalThis.__catechoVideoReads=new Map();
+  const isolatedReader=Function(`return (${module.readVideoPage.toString()})`)(),request={sourceURL:yt,token:'raw-limit-fixture'};
+  const result=await isolatedReader(request);
+  assert.equal(result.state,'success');assert.deepEqual(result.transcript.segments,[{start:1,end:2,text:'Readable'}]);
+  initialSegments.push(legacyCue(2000,3000));
+  globalThis.__catechoVideoReads.get(request.token).started-=15001;
+  const excess=await isolatedReader(request);
+  assert.equal(excess.state,'error');assert.equal(excess.diagnostics.reason,'transcript_partial');
+  assert.equal(excess.diagnostics.segments,20001);
+ }finally{for(const [key,value]of Object.entries(saved)){if(value===undefined)delete globalThis[key];else globalThis[key]=value;}}
+});
 test('object-valued caption text is rejected without coercion',async()=>{
  const result=await parse({player:player(),transcriptData:{transcriptSegmentListRenderer:{initialSegments:[{transcriptSegmentRenderer:{startMs:'0',endMs:'1000',snippet:{simpleText:{text:'must not stringify'}}}}]}}});
  assert.equal(result.error,'chrome_no_captions');

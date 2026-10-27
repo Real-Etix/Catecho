@@ -58,6 +58,9 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
       diagnostics.reason='fetched';return new TextDecoder().decode(data);
     } finally {clearTimeout(timeout);session?.controller.signal.removeEventListener('abort',abort);}
   };
+  // Only complete legacy UI lists may contain explicit blank {} snippets.
+  // Keep their identity private so all raw cue bounds are checked before removal.
+  const blankTranscriptCues=new WeakSet();
   const fullTranscript = data => {
     diagnostics.stage='ui';diagnostics.reason='transcript_missing';diagnostics.lists=0;
     const snippetText = snippet => {
@@ -98,7 +101,10 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
             diagnostics.cueRuns=Math.min(runs.length,20001);diagnostics.cueRunType=valueType(first);
             diagnostics.cueRunFields=['text','content','simpleText'].reduce((mask,key,index)=>mask|(typeof first?.[key]==='string'?1<<index:0),0);
           }
-          return {start:Number(item.startMs)/1000,end:Number(item.endMs)/1000,text};
+          const cue={start:Number(item.startMs)/1000,end:Number(item.endMs)/1000,text};
+          const snippet=item.snippet;
+          if(isRenderer && Object.hasOwn(item,'snippet') && snippet && Object.getPrototypeOf(snippet)===Object.prototype && Reflect.ownKeys(snippet).length===0)blankTranscriptCues.add(cue);
+          return cue;
         });
       }
       for(const child of Object.values(value))if(child&&typeof child==='object'){if(queue.length>=50000)return null;queue.push(child);}
@@ -236,7 +242,7 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
       };
       if(typeof item.text!=='string')return invalid('text_invalid');
       item.text=item.text.trim();total+=bytes(item.text);
-      if(!item.text)return invalid('text_empty');
+      if(!item.text && !blankTranscriptCues.has(item))return invalid('text_empty');
       if(!Number.isFinite(item.start))return invalid('start_nonfinite');
       if(!Number.isFinite(item.end))return invalid('end_nonfinite');
       if(item.start<0)return invalid('start_negative');
@@ -246,6 +252,8 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
       if(total>80000)return invalid('text_limit');
       previous=item.start;
     }
+    segments=segments.filter(item=>!blankTranscriptCues.has(item));
+    if(!segments.length)return fail('chrome_no_captions','text_empty');
     if(bytes(title)>4096 || (language && bytes(language)>64))return fail('chrome_no_captions','metadata_invalid');
     assertActive();
     const transcript={schemaVersion:1,sourceURL,title,method:'captions',segments,...(language?{language}:{})};
