@@ -30,4 +30,14 @@ The direct YouTube correction passed through the production Swift adapter and li
 
 Regression evidence: new tests first failed because captions were gated by blocked downloader metadata and player provenance was missing. After correction they pass. Localized URL tests first failed in Python and Swift, then passed while retaining part and timestamp source links. A proposed caption-412 fail-fast was rejected during review because it would block a potentially independent download path; the final code permits one bounded fallback attempt. The full Swift media validation/process-cleanup tests passed.
 
-A Chrome-assisted fallback is being discussed with the user as a separate workflow choice. Direct Bilibili backend success is not claimed.
+The user explicitly chose to keep link-pasting inside Catecho only. Do not add an extension-click workflow or import Chrome cookies.
+
+## Bilibili public-page path
+
+Further bounded probes of Bilibili's public anonymous-session issuer (`/x/frontend/finger/spi`, also used in the open yt-dlp proposal <https://github.com/yt-dlp/yt-dlp/pull/16889>) returned two server-issued anonymous cookies. With that fresh in-memory session, the standard page and view API still returned412, but the official `/zh-Hant/video/` page returned200. Its embedded JSON identified the requested BV/CID and full526-second duration, and supplied three audio tracks; a4096-byte audio-range request returned206. No random fingerprints, profile cookies, account login, CAPTCHA interaction or upstream patch installation were used.
+
+Implement a bounded public-page fallback for Bilibili download only: request that official page, bootstrap a fresh anonymous session once on412 or missing playback, decode embedded JSON without executing scripts, verify BV/part/CID/full-duration agreement and reject restricted or preview-only sources. Pass only validated audio formats into existing yt-dlp download/size/deadline handling, then local ASR. Preserve the user's source URL. Keep ordinary yt-dlp extraction for pages without supported embedded audio. Add synthetic rejection/resource-cleanup tests before implementation and verify a real transcript through Swift/Codex before claiming success.
+
+The first integration attempt revealed that a200 page can omit `__playinfo__` before anonymous-session issuance. The first implementation retried only412 and therefore still failed. A focused synthetic regression reproduced both this omission and the requirement to reject known restricted pages before retrying; both now pass. Worker suite:34 tests, including real yt-dlp filter behavior, page metadata binding, missing/incorrect parts, full-duration checks, unsafe media URLs, bounded response cleanup and one-time anonymous bootstrap. Live end-to-end validation is still pending at this revision.
+
+Independent review found a fallback error-code regression: yt-dlp filter rejection could return metadata without a file, which became `too_large`. A real-yt-dlp synthetic regression reproduced it. Typed filter/progress errors now preserve `too_long`, `too_large` and `access_unavailable`;24 worker tests passed after the correction.

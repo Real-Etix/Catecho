@@ -11,7 +11,7 @@ cp "$RADIO_SOURCE_DIR/Vendor/Zstd/LICENSE" "$RADIO_APP/Contents/Resources/Zstand
 rm -rf "$RADIO_APP/Contents/Resources/ReaderMedia"
 mkdir -p "$RADIO_APP/Contents/Resources/ReaderMedia/vendor"
 cp "$RADIO_SOURCE_DIR/setup-reader-media.sh" "$RADIO_APP/Contents/Resources/"
-cp "$RADIO_SOURCE_DIR/ReaderMedia/worker.py" "$RADIO_SOURCE_DIR/ReaderMedia/requirements.txt" "$RADIO_SOURCE_DIR/ReaderMedia/setup_runtime.py" "$RADIO_APP/Contents/Resources/ReaderMedia/"
+cp "$RADIO_SOURCE_DIR/ReaderMedia/worker.py" "$RADIO_SOURCE_DIR/ReaderMedia/bilibili_page.py" "$RADIO_SOURCE_DIR/ReaderMedia/requirements.txt" "$RADIO_SOURCE_DIR/ReaderMedia/setup_runtime.py" "$RADIO_APP/Contents/Resources/ReaderMedia/"
 cp "$RADIO_SOURCE_DIR/ReaderMedia/UPSTREAM.md" "$RADIO_APP/Contents/Resources/ReaderMedia/"
 cp "$RADIO_SOURCE_DIR/ReaderMedia/vendor/"*.py "$RADIO_SOURCE_DIR/ReaderMedia/vendor/LICENSE" "$RADIO_SOURCE_DIR/ReaderMedia/vendor/original-sha256.json" "$RADIO_APP/Contents/Resources/ReaderMedia/vendor/"
 cat > "$RADIO_APP/Contents/Info.plist" <<'PLIST'

@@ -18,10 +18,27 @@ class BoundaryTests(unittest.TestCase):
    with self.assertRaises(RuntimeError):backend.download('https://www.youtube.com/watch?v=abcdefghijk')
   self.assertTrue(captured['noplaylist']);self.assertFalse(captured['cachedir'])
   self.assertNotIn('cookiesfrombrowser',captured);self.assertNotIn('cookiefile',captured)
-  self.assertIsNotNone(captured['match_filter']({'duration':7201}))
-  self.assertIsNotNone(captured['match_filter']({'duration':3,'filesize':worker.MAX_MEDIA+1}))
+  for info,code in [({'duration':7201},'too_long'),({'duration':3,'filesize':worker.MAX_MEDIA+1},'too_large')]:
+   with self.assertRaises(worker.MediaError) as error:captured['match_filter'](info)
+   self.assertEqual(error.exception.code,code)
   self.assertIsNone(captured['match_filter']({'duration':3,'filesize':100}))
-  with self.assertRaises(worker.MediaError):captured['progress_hooks'][0]({'downloaded_bytes':worker.MAX_MEDIA+1})
+  with self.assertRaises(worker.MediaError) as error:captured['progress_hooks'][0]({'downloaded_bytes':worker.MAX_MEDIA+1})
+  self.assertEqual(error.exception.code,'too_large')
+ def test_captionless_download_rejections_keep_their_error_codes(self):
+  from yt_dlp import YoutubeDL
+  backend=object.__new__(worker.Backend);backend.js_runtime='/node';backend.ffmpeg='/fake/ffmpeg'
+  for metadata,code in [({'duration':7201},'too_long'),({'duration':None},'access_unavailable'),({'duration':float('nan')},'access_unavailable'),({'duration':True},'access_unavailable'),({'duration':'bad'},'access_unavailable'),({'duration':60,'filesize':worker.MAX_MEDIA+1},'too_large')]:
+   def downloader(opts):
+    ydl=YoutubeDL(opts)
+    info=dict(id='synthetic',title='Synthetic',extractor='test',extractor_key='Test',url='https://media.example.invalid/test.m4a',ext='m4a',**metadata)
+    ydl.extract_info=lambda *a,**kw:ydl.process_ie_result(info,download=True)
+    ydl.urlopen=lambda *a,**kw:(_ for _ in ()).throw(AssertionError('Rejected media must not request audio'))
+    return ydl
+   with self.subTest(metadata=metadata),patch('yt_dlp.YoutubeDL',side_effect=downloader),patch.object(backend,'captions',return_value=None),patch.object(backend,'transcribe') as transcribe:
+    with self.assertRaises(worker.MediaError) as error:
+     worker.process(dict(schemaVersion=1,kind='url',value='https://www.youtube.com/watch?v=abcdefghijk'),backend)
+    self.assertEqual(error.exception.code,code)
+    transcribe.assert_not_called()
  def test_cli_failure_is_short_and_typed(self):
   root=Path(worker.__file__).resolve()
   with tempfile.TemporaryDirectory() as tmp:

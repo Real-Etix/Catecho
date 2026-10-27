@@ -120,18 +120,27 @@ class Backend:
         def bounded(info,*,incomplete=False):
             duration=info.get('duration')
             if duration is None and incomplete:return None
-            if duration is None or not math.isfinite(duration) or not 0<duration<=7200:return 'Media duration unavailable or exceeds two hours.'
-            if (info.get('filesize') or info.get('filesize_approx') or 0)>MAX_MEDIA:return 'Media exceeds 512 MiB.'
+            if isinstance(duration,bool) or not isinstance(duration,(int,float)) or not math.isfinite(duration) or duration<=0:
+                raise MediaError('Public video duration is unavailable.', 'access_unavailable')
+            if duration>7200:raise MediaError('Media exceeds two hours.', 'too_long')
+            if (info.get('filesize') or info.get('filesize_approx') or 0)>MAX_MEDIA:raise MediaError('Media exceeds 512 MiB.', 'too_large')
         def progress(data):
-            if max(data.get('downloaded_bytes') or 0,data.get('total_bytes') or 0,data.get('total_bytes_estimate') or 0)>MAX_MEDIA:raise MediaError('Media exceeds 512 MiB.')
-            if sum(p.stat().st_size for p in Path.cwd().glob('media*') if p.is_file())>MAX_MEDIA:raise MediaError('Media exceeds 512 MiB.')
+            if max(data.get('downloaded_bytes') or 0,data.get('total_bytes') or 0,data.get('total_bytes_estimate') or 0)>MAX_MEDIA:raise MediaError('Media exceeds 512 MiB.', 'too_large')
+            if sum(p.stat().st_size for p in Path.cwd().glob('media*') if p.is_file())>MAX_MEDIA:raise MediaError('Media exceeds 512 MiB.', 'too_large')
         # Adapted BiliNote YoutubeDownloader option/extract_info flow; fixed private output and bounds.
         opts=dict(format='bestaudio[ext=m4a]/bestaudio/best',outtmpl=str(Path.cwd()/'media.%(ext)s'),noplaylist=True,quiet=True,no_warnings=True,logger=QuietLogger(),max_filesize=MAX_MEDIA,match_filter=bounded,progress_hooks=[progress],socket_timeout=15,retries=1,fragment_retries=1,cachedir=False,ffmpeg_location=self.ffmpeg,proxy='',ignoreconfig=True,js_runtimes={'node':{'path':self.js_runtime}},remote_components=[])
         with YoutubeDL(opts) as ydl:
+            public_info = None
+            if urlparse(url).hostname == 'www.bilibili.com':
+                from bilibili_page import fetch_audio_info, PageMediaError
+                try:
+                    public_info = fetch_audio_info(url)
+                except PageMediaError as error:
+                    raise MediaError(str(error), error.code) from None
             # yt-dlp's Bilibili extractor does not match the localized URL form.
             # Preserve the user's public source URL; only adapt the extractor input.
             download_url=url.replace('https://www.bilibili.com/zh-Hant/video/', 'https://www.bilibili.com/video/')
-            info=ydl.extract_info(download_url,download=True)
+            info=ydl.process_ie_result(public_info,download=True) if public_info else ydl.extract_info(download_url,download=True)
             if not info or info.get('_type') in ('playlist','multi_video'):raise MediaError('Use a single public video or a local file.')
             path=Path(ydl.prepare_filename(info));check_file(path)
             return path,'Video'
