@@ -1,6 +1,6 @@
 # Read submitted video links through Chrome
 
-This is the setup and acceptance guide for the Chrome fallback under development. Check [MEDIA-STATUS.md](MEDIA-STATUS.md) for which build and live cases are verified.
+This is the setup and acceptance guide for the Chrome fallback. Check [MEDIA-STATUS.md](MEDIA-STATUS.md) for which build and live cases are verified.
 
 Paste a YouTube or Bilibili link into Catecho's **Context Reader → Video link** dialog. Catecho first tries its public transcript/audio reader. If the site rejects that connection, the Chrome companion can open the submitted video in your normal browser session and return its available captions. You do not need to click the extension for each video.
 

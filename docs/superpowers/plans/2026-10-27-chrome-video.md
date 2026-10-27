@@ -35,9 +35,11 @@ Scope: new BrowserExtension video-job.html/video-job.mjs/video-reader.mjs/video-
 
 ### Task 3: Integration and user acceptance (root-owned)
 
-- [ ] Update BrowserExtension/AGENTS.md and setup/media/status docs with authorized boundary, configuration/permissions and honest caption-only limitation.
-- [ ] Run native build, relevant aggregate tests, package extension to existing dist/ReadWithCatecho, preserve prior builds; strict signature and ZIP checks.
-- [ ] Review whole change, fix important findings with focused reruns.
-- [ ] Update existing native host registration for known installed extension ID and new app path only with existing explicit setup authorization, keep Chrome permission approval user-operated if required. Reload existing extension; no new unrelated installation.
-- [ ] Test the exact submitted YouTube URL and a Bilibili link through production path, compare site/access/caption availability, and separate verified success from residual provider limitations. Restart Catecho into updated separate preview using graceful shutdown.
-- [ ] Record commits/tests/live results and leave clean local branch; no push/merge/install to Applications.
+- [x] Update BrowserExtension/AGENTS.md and setup/media/status docs with authorized boundary, configuration/permissions and honest caption-only limitation.
+- [x] Run native build, relevant aggregate tests, package extension to existing dist/ReadWithCatecho, preserve prior builds; strict signature and ZIP checks.
+- [x] Review whole change, fix important findings with focused reruns.
+- [x] Update existing native host registration for known installed extension ID and new app path only with existing explicit setup authorization, keep Chrome permission approval user-operated if required. Reload existing extension; no new unrelated installation.
+- [x] Test the exact submitted YouTube URL and a Bilibili link through production path, compare site/access/caption availability, and separate verified success from residual provider limitations. Restart Catecho into updated separate preview using graceful shutdown.
+- [x] Record commits/tests/live results and leave clean local branch; no push/merge/install to Applications.
+
+Acceptance completed 2026-10-27: `6c19a7b` validates and omits proven blank legacy cues; `507a5b7` regroups dense transcripts losslessly within the unchanged limit. Independent follow-up reviews passed. Both provider Chrome-only capture/Codex checks and both native Video link submissions produced summaries. Native preview was rebuilt/signed/reopened; input checks passed with normal desktop services. Details, limits and archive hash are in `docs/reader/MEDIA-STATUS.md`.

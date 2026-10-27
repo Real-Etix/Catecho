@@ -39,6 +39,8 @@ Bilibili: bind BVID, selected p, CID and full selected-page duration using __INI
 
 Both: `ReaderTranscript` schema 1, original canonical sourceURL, truthful title/language, method captions, start/end/text segments. Bound downloads/time/bytes and validate before crossing native boundary. No persisted real transcript fixtures.
 
+Native formatting retains all validated caption words. Keep the normal 600-byte/30-second paragraph targets when the rendered result fits. If timestamp overhead alone exceeds the 80,000-byte limit, try 1,200-byte/60-second and then 2,400-byte/120-second grouping; gaps over five seconds still split paragraphs. These targets do not split an individual cue. Preserve the existing `[HH:MM:SS–HH:MM:SS]` timestamp format and source seek links. Validate every raw cue before grouping and reject if no bounded representation fits; no truncation or increase to the raw/rendered limit.
+
 ## Verification
 
 Synthetic unit tests cover actual parsers, identity/part/duration, no captions, malformed/oversized/partial data; orchestration with injected Chrome APIs covers permissions, cancel, timeout, navigation, disconnect and owned-tab cleanup. Python tests cover framing, claim, cancellation, expiry, traversal/symlinks/hardlinks and response validation. Swift tests cover typed fallback routing, private job lifecycle, cancellation, timeout, source mismatch, missing setup and limits. Existing browser capture/media/native tests remain green. Live Chrome acceptance is separate evidence, starting with user link XSfmOH_xVSU and Bilibili BV1BM411G7TU. Do not claim live success from fixtures.
