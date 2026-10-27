@@ -6,6 +6,8 @@ Direct-link corrections are complete and reviewed through `7ff0860`. Real YouTub
 
 Command–V follow-up: the user found that pasting into the video-link dialog failed. This was reproduced and corrected; the newest native build target is now `dist/paste-preview` (see the follow-up section below).
 
+Open acceptance issue: the user's public Stanford lecture link `XSfmOH_xVSU` remains blocked by YouTube's browser/sign-in verification on this connection. This was reproduced on the current build after the paste fix. See the final section; do not generalize the earlier successful YouTube sample to all public links.
+
 The user authorized continuation of the original implementation sequence after completing the first-stage manual tests. Next stage is BiliNote video/audio extraction → existing Codex adapter → Catecho timestamped TLDR. See [design](../superpowers/specs/2026-10-27-reader-media.md) and [plan](../superpowers/plans/2026-10-27-reader-media.md).
 
 - Research complete: upstream `90940fde4d224d0f69ad99674f4af0a1ea52d3c4`, MIT. Main API includes upstream LLM generation, so use a narrow pinned downloader/transcriber subset. Known snippet-object timestamp compatibility fix required.
@@ -75,3 +77,13 @@ Base `a47ebc6`. The accessory application had no nib-provided main Edit menu, so
 `test-reader-media-input.sh` uses the actual production modal and `NSApplication.sendEvent`. Its field editor substitutes only synthetic clipboard storage; it never reads or changes the system clipboard. With normal macOS desktop access, the regression failed before the fix and passed afterward for Command–V/A/C/X, committed input, repeat presentation and Cancel. Sandboxed event dispatch produced system-service errors and is not acceptance evidence. Existing `test-reader-native.sh` also passed. Video extraction/backend code is unchanged from the verified direct-link build.
 
 Focused review found no production issue. Its minor test observation was addressed by clearing the synthetic clipboard before Command–C and checking the copied value immediately; the final native regression passed. Release-style build, strict/deep signature, exact media-resource/source comparison and ZIP integrity checks passed. Current app: `dist/paste-preview/Catecho.app`; sibling ZIP: `Catecho-Video-Reader.zip`, SHA-256 `993c2b77e9dc8d7090e859cd164719b4f0a13e28ff2f121649f6e961b320c899`. Earlier app builds and packages remain available. No OS permission, browser setup, runtime install or backend change is required.
+
+## User-supplied YouTube lecture — unresolved 2026-10-27
+
+Base `6c869b6`. User supplied `https://www.youtube.com/watch?v=XSfmOH_xVSU` (Stanford CS231N Spring2025 Lecture17: Robot Learning) after receiving `access_unavailable`. Confirmed that the running app is `dist/paste-preview/Catecho.app`, its four relevant media modules exactly match source, and its signature verifies.
+
+Bounded public diagnostics reproduced `RequestBlocked` from youtube-transcript-api and an explicit sign-in/bot-verification response from yt-dlp. The public watch page returned HTTP200 but its player response was `LOGIN_REQUIRED`, with no verified duration or captions. A separately exposed public transcript endpoint returned HTTP400 with zero transcript segments. No browser profile, cookies, account credentials or private clipboard content were read. No new extraction workaround or successful summary is claimed for this lecture.
+
+The installed 1.2.3 subtitle dependency is not being upgraded speculatively: upstream1.2.4 release notes describe proxy-username and documentation corrections, not a remedy for this player rejection. Existing verified sample behavior and the paste fix remain valid; anonymous access is insufficient for this newly tested link.
+
+A possible next design preserves the user's paste-only Catecho UI but delegates only the explicitly pasted YouTube URL to Chrome automatically, with cookies remaining inside Chrome. It would require a separate authorization/design change: the current browser guide permits capture only from browser actions and the extension has only `activeTab` access, not persistent YouTube access. This browser-session path is not implemented, enabled or verified. Do not silently import cookies, broaden permissions, automate a CAPTCHA or replace the video with unrelated material.
