@@ -9,7 +9,15 @@ import tempfile
 base = Path(__file__).resolve().parents[1]
 chrome = os.environ.get('CHROME_BIN', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
 reader = (base / 'video-reader.mjs').read_text().replace('export async function ', 'async function ').replace('export function ', 'function ')
-page = (base / 'video-job.mjs').read_text().replace('export function ', 'function ')
+page = (base / 'video-job.mjs').read_text()
+# The classic-script fixture bundles the real sanitizer from reader above.
+# Remove only this known local dependency; fail closed if module imports change.
+dependency = "import {sanitizeVideoDiagnostics} from './video-reader.mjs';\n"
+if page.count(dependency) != 1:
+    raise RuntimeError('Update video DOM bundling for changed job-page dependencies')
+page = page.replace(dependency, '', 1).replace('export function ', 'function ')
+if re.search(r'^\s*import\b', page, re.M):
+    raise RuntimeError('Unbundled import in video DOM job-page fixture')
 fixture = (base / 'tests/video-dom-fixture.html').read_text()
 with tempfile.TemporaryDirectory(prefix='catecho-video-dom-') as tmp:
     target = Path(tmp) / 'fixture.html'

@@ -153,7 +153,7 @@ test('reader errors expose bounded stage evidence without source data',async()=>
  const partial=await parse({player:player(),transcriptData:{transcriptSegmentListRenderer:{initialSegments:[],continuations:[{}]}}});
  assert.equal(partial.diagnostics.lists,1);assert.equal(partial.diagnostics.reason,'transcript_partial');
  const invalid=await parse({player:player(),captionData:{events:[{tStartMs:4712000,dDurationMs:1000,segs:[{utf8:'secret'}]}]}});
- assert.equal(invalid.diagnostics.reason,'bounds_invalid');assert.equal(invalid.diagnostics.segments,1);
+ assert.equal(invalid.diagnostics.reason,'end_over_duration');assert.equal(invalid.diagnostics.segments,1);
 });
 test('diagnostic sanitizer drops source fields, invalid codes and unbounded numbers',()=>{
  assert.equal(typeof module.sanitizeVideoDiagnostics,'function');
@@ -191,6 +191,64 @@ test('description expansion ignores arbitrary page more buttons',async()=>{
 test('malformed caption structures never report successful parsing',async()=>{
  const result=await parse({player:player(),captionData:{events:{private:'malformed'}}});
  assert.equal(result.diagnostics.captionParse,'parse_error');
- const bounded=module.sanitizeVideoDiagnostics(Object.fromEntries(['watchStatus','watchBytes','captionStatus','captionBytes','tracks','metadata','duration','expanded','trigger','lists','segments'].map(key=>[key,key.endsWith('Status')?599:Number.MAX_SAFE_INTEGER])));
- assert.equal(Object.keys(bounded).length,11);assert.ok(JSON.stringify(bounded).length<512);
+ const bounded=module.sanitizeVideoDiagnostics({stage:'metadata',reason:'end_not_after_start',captionParse:'unavailable',...Object.fromEntries(['watchStatus','watchBytes','captionStatus','captionBytes','tracks','metadata','duration','expanded','trigger','lists','segments','validationIndex','textBytes','durationMs','startMs','endMs'].map(key=>[key,key.endsWith('Status')?599:Number.MAX_SAFE_INTEGER]))});
+ assert.equal(Object.keys(bounded).length,19);assert.ok(JSON.stringify(bounded).length<512);
+});
+for(const stage of ['watch','caption'])for(const boundary of ['response','body'])for(const change of ['navigation','cancel']){
+ test(`${stage} ${boundary} fetch stops before inspecting or clicking DOM after ${change}`,async()=>{
+  const saved=Object.fromEntries(['location','document','ytInitialPlayerResponse','fetch','__catechoVideoReads'].map(key=>[key,globalThis[key]]));
+  const token=`${stage}-${boundary}-${change}`;let changed=false,inspections=0,clicks=0;
+  try{
+   globalThis.location={href:yt};delete globalThis.__catechoVideoReads;
+   const oldPlayer=player({captions:{playerCaptionsTracklistRenderer:{captionTracks:stage==='caption'?[{baseUrl:'https://www.youtube.com/api/timedtext'}]:[]}}});
+   globalThis.ytInitialPlayerResponse=stage==='watch'?undefined:oldPlayer;
+   const button={textContent:'Show transcript',click(){clicks++;}};
+   globalThis.document={
+    querySelectorAll(selector){if(changed)inspections++;return selector==='button, ytd-menu-service-item-renderer'?[button]:[];},
+    querySelector(selector){if(changed)inspections++;return selector.includes('description-inline-expander')?{querySelector(){return button;}}:selector.includes('transcript-section')?button:null;}
+   };
+   const interrupt=()=>{
+    changed=true;
+    if(change==='navigation')globalThis.location.href='https://www.youtube.com/watch?v=aaaaaaaaaaa';
+    else module.stopVideoRead(token,yt);
+   };
+   globalThis.fetch=async()=>{
+    if(boundary==='response')interrupt();
+    let read=false;
+    return {ok:true,status:200,headers:{get:()=>null},body:{getReader:()=>({
+     async read(){if(read)return {done:true};read=true;if(boundary==='body')interrupt();return {done:false,value:new TextEncoder().encode(stage==='watch'?`var ytInitialPlayerResponse = ${JSON.stringify(oldPlayer)};`:'{malformed captions')};},
+     async cancel(){}
+    })}};
+   };
+   const read=Function(`return (${module.readVideoPage.toString()})`)();
+   const result=await read({sourceURL:yt,token});
+   assert.equal(clicks,0,'a stale read clicked the replacement page');
+   assert.equal(inspections,0,'a stale read inspected the replacement page');
+   assert.equal(result.state,'error');
+   assert.equal(result.error,change==='navigation'?'chrome_navigation':'chrome_failed');
+   assert.equal(result.diagnostics.reason,change==='navigation'?'navigation':'aborted');
+  }finally{for(const [key,value]of Object.entries(saved)){if(value===undefined)delete globalThis[key];else globalThis[key]=value;}}
+ });
+}
+test('validation diagnostics identify the rejected bound without exposing cue text',async()=>{
+ const valid={start:1,end:3,text:'PRIVATE cue'};
+ for(const [reason,item]of [
+  ['text_empty',{...valid,text:' '}],['start_nonfinite',{...valid,start:NaN}],
+  ['end_nonfinite',{...valid,end:Infinity}],['start_out_of_order',{...valid,start:0.5}],
+  ['start_negative',{...valid,start:-1}],['end_not_after_start',{...valid,end:1}],
+  ['end_over_duration',{...valid,end:4712.25}],['text_limit',{...valid,text:'X'.repeat(80001)}]
+ ]){
+  const segments=reason==='start_out_of_order'?[valid,item]:[item];
+  // Bilibili subtitle fixtures preserve nonfinite numbers without JSON coercion.
+  const result=await parse({initialState:{videoData:{bvid:'BV1BM411G7TU',pages:[{page:1,cid:22,duration:4712}]}},captionData:{body:segments.map(x=>({from:x.start,to:x.end,content:x.text}))}},'https://www.bilibili.com/video/BV1BM411G7TU');
+  assert.equal(result.state,'error');assert.equal(result.diagnostics.reason,reason);
+  assert.equal(result.diagnostics.validationIndex,segments.length-1);
+  assert.equal(result.diagnostics.durationMs,4712000);
+  assert.ok(result.diagnostics.textBytes<=80001);
+  assert.doesNotMatch(JSON.stringify(result.diagnostics),/PRIVATE|XXXX/);
+  assert.deepEqual(module.sanitizeVideoDiagnostics(result.diagnostics),result.diagnostics);
+  assert.ok(JSON.stringify(result.diagnostics).length<512);
+ }
+ assert.deepEqual(module.sanitizeVideoDiagnostics({validationIndex:999999,textBytes:999999,durationMs:999999999,startMs:999999999,endMs:999999999}),{validationIndex:20000,textBytes:80001,durationMs:7200000,startMs:7200001,endMs:7200001});
+ assert.deepEqual(module.sanitizeVideoDiagnostics({validationIndex:-1,textBytes:Infinity,durationMs:NaN,startMs:0.5,endMs:'private'}),{});
 });

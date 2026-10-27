@@ -1,6 +1,8 @@
 <!doctype html><meta charset="utf-8"><body>
 <a id="source" target="_blank" rel="noreferrer noopener"></a><p id="status"></p><button id="enable" hidden>Enable</button><button id="cancel">Cancel</button><pre id="result">RUNNING</pre>
+<details id="details" hidden><summary>Read details</summary><pre id="diagnostics"></pre></details>
 <script>
+addEventListener('error',event=>document.querySelector('#result').textContent='FAIL: '+event.message);
 async function runVideoDOMTests(readVideoPage,mountVideoJobPage) {
   const check=(value,message)=>{if(!value)throw Error(message);};
   const sourceURL='https://www.youtube.com/watch?v=XSfmOH_xVSU';
@@ -31,9 +33,16 @@ async function runVideoDOMTests(readVideoPage,mountVideoJobPage) {
   check(permissions===1 && sent[0].granted===true,'enable action did not request permission');
   receive({state:'preparing',reason:'chrome_verification'});
   check(document.querySelector('#status').textContent.includes('human verification'),'verification guidance missing');
-  receive({state:'error',error:'chrome_no_captions'});receive({state:'closed',success:false});disconnect();
+  receive({state:'error',error:'chrome_no_captions',diagnostics:{stage:'validate',reason:'end_over_duration',captionParse:'empty',validationIndex:3,durationMs:120000,endMs:120250,textBytes:999999999,sourceURL:'<img src=x onerror="throw 1">',text:'PRIVATE caption',cookie:'PRIVATE session'}});
+  const details=document.querySelector('#details'),diagnostics=document.querySelector('#diagnostics');
+  check(!details.hidden,'sanitized diagnostic details remained hidden');
+  check(diagnostics.textContent==='stage: validate\nreason: end_over_duration\ncaptionParse: empty\nvalidationIndex: 3\ntextBytes: 80001\ndurationMs: 120000\nendMs: 120250','diagnostic text or numeric bounds incorrect');
+  check(!diagnostics.querySelector('*') && !diagnostics.textContent.includes('PRIVATE'),'diagnostics injected markup or private fields');
+  receive({state:'error',error:'chrome_no_captions',diagnostics:{stage:'<img src=x onerror="throw 1">',reason:'PRIVATE',textBytes:NaN,text:'PRIVATE caption'}});
+  check(details.hidden && diagnostics.textContent==='','unknown diagnostic values displayed');
+  receive({state:'closed',success:false});disconnect();
   check(document.querySelector('#status').textContent.includes('complete caption transcript is not available'),'caption error lost on close');
   check(connections===1,'failed job silently reconnected');
-  document.querySelector('#result').textContent='PASS: actual XML DOM parsing, malformed XML full fallback and partial rejection, safe job-page text, gesture permission, verification/error lifecycle';
+  document.querySelector('#result').textContent='PASS: actual XML DOM parsing, malformed XML full fallback and partial rejection, safe job-page text and bounded diagnostics, gesture permission, verification/error lifecycle';
 }
 </script>

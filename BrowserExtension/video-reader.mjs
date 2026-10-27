@@ -26,7 +26,16 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
     diagnostics=session.diagnostics ||= diagnostics;
     if (session.controller.signal.aborted) return fail('chrome_failed','aborted');
   }
+  const navigated=Symbol(),aborted=Symbol();
+  const assertActive = () => {
+    if(snapshot)return;
+    if(session.controller.signal.aborted)throw aborted;
+    let matches=false;
+    try{matches=same(location.href);}catch{}
+    if(!matches)throw navigated;
+  };
   const fetchText = async (value, hosts, credentials='include',stage='caption') => {
+    assertActive();
     diagnostics.stage=stage;diagnostics.reason='fetch_error';
     if(stage==='caption')diagnostics.captionParse='unavailable';
     diagnostics[stage+'Status']=0;diagnostics[stage+'Bytes']=0;
@@ -38,11 +47,12 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
     const timeout=setTimeout(abort,5000);
     try {
       const response=await fetch(url.href,{credentials,signal:controller.signal,redirect:'error'});
+      assertActive();
       diagnostics[stage+'Status']=Number.isInteger(response.status)&&response.status>=100&&response.status<=599?response.status:0;
       if (!response.ok || Number(response.headers.get('content-length'))>limit) throw Error('chrome_no_captions');
       const reader=response.body.getReader(); const chunks=[]; let size=0;
-      try {while (true) {const {done,value:chunk}=await reader.read(); if(done) break; size+=chunk.length;diagnostics[stage+'Bytes']=Math.min(size,limit+1); if(size>limit) throw Error('chrome_no_captions'); chunks.push(chunk);}}
-      finally {await reader.cancel().catch(()=>{});}
+      try {while (true) {const {done,value:chunk}=await reader.read(); assertActive(); if(done) break; size+=chunk.length;diagnostics[stage+'Bytes']=Math.min(size,limit+1); if(size>limit) throw Error('chrome_no_captions'); chunks.push(chunk);}}
+      finally {await reader.cancel().catch(()=>{});assertActive();}
       const data=new Uint8Array(size); let offset=0; for(const chunk of chunks){data.set(chunk,offset);offset+=chunk.length;}
       if(stage==='caption'&&!size)diagnostics.captionParse='empty';
       diagnostics.reason='fetched';return new TextDecoder().decode(data);
@@ -109,7 +119,8 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
               }
               if(player?.captions)break;
             }
-          }catch{}
+          }catch{assertActive();}
+          assertActive();
         }
       }
       diagnostics.stage='metadata';diagnostics.metadata=player?.videoDetails?1:0;diagnostics.duration=Number(player?.videoDetails?.lengthSeconds)>0?1:0;
@@ -126,26 +137,30 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
       const track=tracks[0]; language=track?.languageCode;
       let data=snapshot?.captionData;
       if(!data && track && !snapshot){
-        try{const url=new URL(track.baseUrl);url.searchParams.set('fmt','json3');data=await fetchText(url.href,h=>h==='www.youtube.com'||h==='youtube.com');}catch{}
+        try{const url=new URL(track.baseUrl);url.searchParams.set('fmt','json3');data=await fetchText(url.href,h=>h==='www.youtube.com'||h==='youtube.com');}catch{assertActive();}
+        assertActive();
       }
       if(data){try{segments=parseCaptions(data);}catch{}}
       if(segments?.length)diagnostics.segments=Math.min(segments.length,20001);
       if(!segments?.length){
         let transcriptData=snapshot?.transcriptData;
         if(!snapshot){
+          assertActive();
           const renderers=[...document.querySelectorAll('ytd-transcript-renderer')];
           transcriptData=renderers.map(x=>x.data);
           if(!session.descriptionExpanded){
             // Only the first-party watch description expander, never arbitrary 'more' text.
+            assertActive();
             const description=document.querySelector('ytd-watch-metadata ytd-text-inline-expander#description-inline-expander');
             const expand=description?.querySelector('tp-yt-paper-button#expand, button#expand');
             diagnostics.expanded=expand?1:0;
-            if(expand){expand.click();session.descriptionExpanded=true;diagnostics.expanded=2;}
+            if(expand){assertActive();expand.click();session.descriptionExpanded=true;diagnostics.expanded=2;}
           }
           if(!session.uiRequested){
+            assertActive();
             const button=document.querySelector('ytd-video-description-transcript-section-renderer button') || [...document.querySelectorAll('button, ytd-menu-service-item-renderer')].find(x=>/^(show transcript|显示转录文稿|显示文字记录|顯示轉錄稿|顯示逐字稿)$/i.test((x.textContent||'').trim()));
             diagnostics.trigger=button?1:0;
-            if(button){button.click();session.uiRequested=true;diagnostics.trigger=2;}
+            if(button){assertActive();button.click();session.uiRequested=true;diagnostics.trigger=2;}
           }
         }
         segments=fullTranscript(transcriptData);
@@ -164,12 +179,14 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
       if(!snapshot){
         try{
           const response=JSON.parse(await fetchText(`https://api.bilibili.com/x/player/v2?bvid=${expected.id}&cid=${page.cid}`,h=>h==='api.bilibili.com','include','watch'));
+          assertActive();
           if(response.code!==0)return pending('chrome_verification');
           metadata={...response.data,bvid:expected.id,cid:response.data.cid??Number(page.cid)};
           diagnostics.tracks=Math.min(metadata.subtitle?.subtitles?.length||0,20001);
           const subtitle=metadata.subtitle?.subtitles?.[0];language=subtitle?.lan;
           if(subtitle?.subtitle_url)data=await fetchText(subtitle.subtitle_url,h=>h.endsWith('.hdslb.com'),'omit');
-        }catch{return fail('chrome_no_captions');}
+          assertActive();
+        }catch{assertActive();return fail('chrome_no_captions');}
       }
       if(metadata && (metadata.bvid!==expected.id || Number(metadata.cid)!==Number(page.cid)))return fail('chrome_navigation','navigation');
       if(data)segments=parseCaptions(data);
@@ -181,18 +198,30 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
     else diagnostics.segments ||= 0;
     if(!Array.isArray(segments)||!segments.length||segments.length>20000)return fail('chrome_no_captions',segments?.length?'segments_invalid':diagnostics.reason==='transcript_partial'?'transcript_partial':'transcript_missing');
     let previous=-1,total=0;
-    for(const item of segments){
-      if(typeof item.text!=='string')return fail('chrome_no_captions','text_invalid');
+    for(const [index,item]of segments.entries()){
+      const invalid = reason => {
+        diagnostics.validationIndex=index;diagnostics.textBytes=Math.min(total,80001);diagnostics.durationMs=Math.round(duration*1000);
+        for(const [key,time]of [['startMs',item.start],['endMs',item.end]])if(Number.isFinite(time)&&time>=0)diagnostics[key]=Math.min(Math.round(time*1000),7200001);
+        return fail('chrome_no_captions',reason);
+      };
+      if(typeof item.text!=='string')return invalid('text_invalid');
       item.text=item.text.trim();total+=bytes(item.text);
-      if(!item.text || !Number.isFinite(item.start)||!Number.isFinite(item.end)||item.start<previous||item.start<0||item.end<=item.start||item.end>duration||total>80000)return fail('chrome_no_captions','bounds_invalid');
+      if(!item.text)return invalid('text_empty');
+      if(!Number.isFinite(item.start))return invalid('start_nonfinite');
+      if(!Number.isFinite(item.end))return invalid('end_nonfinite');
+      if(item.start<0)return invalid('start_negative');
+      if(item.start<previous)return invalid('start_out_of_order');
+      if(item.end<=item.start)return invalid('end_not_after_start');
+      if(item.end>duration)return invalid('end_over_duration');
+      if(total>80000)return invalid('text_limit');
       previous=item.start;
     }
     if(bytes(title)>4096 || (language && bytes(language)>64))return fail('chrome_no_captions','metadata_invalid');
-    if(!snapshot && (session.controller.signal.aborted || !same(location.href)))return fail('chrome_navigation','navigation');
+    assertActive();
     const transcript={schemaVersion:1,sourceURL,title,method:'captions',segments,...(language?{language}:{})};
     if(bytes(JSON.stringify(transcript))>limit-1024)return fail('chrome_no_captions','response_limit');
     return {state:'success',transcript,duration};
-  }catch{return fail('chrome_no_captions','exception');}
+  }catch(error){return error===navigated?fail('chrome_navigation','navigation'):error===aborted?fail('chrome_failed','aborted'):fail('chrome_no_captions','exception');}
 }
 
 export function stopVideoRead(token, sourceURL) {
@@ -211,9 +240,9 @@ export function sanitizeVideoDiagnostics(value) {
   if(!value || typeof value!=='object')return {};
   const result={};
   if(['watch','metadata','caption','ui','validate'].includes(value.stage))result.stage=value.stage;
-  if(['metadata_missing','fetch_error','fetched','parse_error','parsed','transcript_missing','transcript_partial','duration_invalid','segments_invalid','text_invalid','bounds_invalid','metadata_invalid','response_limit','navigation','exception','aborted'].includes(value.reason))result.reason=value.reason;
+  if(['metadata_missing','fetch_error','fetched','parse_error','parsed','transcript_missing','transcript_partial','duration_invalid','segments_invalid','text_invalid','bounds_invalid','text_empty','start_nonfinite','end_nonfinite','start_negative','start_out_of_order','end_not_after_start','end_over_duration','text_limit','metadata_invalid','response_limit','navigation','exception','aborted'].includes(value.reason))result.reason=value.reason;
   if(['unavailable','empty','parse_error','parsed','unsupported'].includes(value.captionParse))result.captionParse=value.captionParse;
-  const bounds={watchStatus:599,watchBytes:1048577,captionStatus:599,captionBytes:1048577,tracks:20001,metadata:1,duration:1,expanded:2,trigger:2,lists:50000,segments:20001};
+  const bounds={watchStatus:599,watchBytes:1048577,captionStatus:599,captionBytes:1048577,tracks:20001,metadata:1,duration:1,expanded:2,trigger:2,lists:50000,segments:20001,validationIndex:20000,textBytes:80001,durationMs:7200000,startMs:7200001,endMs:7200001};
   for(const [key,max]of Object.entries(bounds)){
     const n=value[key];
     if(Number.isSafeInteger(n)&&n>=0&&(!key.endsWith('Status') || n===0 || (n>=100&&n<=599)))result[key]=Math.min(n,max);
