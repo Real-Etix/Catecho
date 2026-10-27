@@ -53,7 +53,7 @@ class BoundaryTests(unittest.TestCase):
     def __enter__(self):return self
     def __exit__(self,*args):pass
     def extract_info(self,*args,**kwargs):return {'duration':duration}
-   backend=object.__new__(worker.Backend);backend.js_runtime='/node';backend.js_runtime='/node'
+   backend=object.__new__(worker.Backend);backend.js_runtime='/node'
    with patch.dict(sys.modules,{'yt_dlp':SimpleNamespace(YoutubeDL=YDL)}):
     with self.assertRaises(worker.MediaError) as error:backend.captions('https://www.youtube.com/watch?v=abcdefghijk')
    self.assertEqual(error.exception.code,'access_unavailable')
@@ -64,7 +64,7 @@ class BoundaryTests(unittest.TestCase):
    def __enter__(self):return self
    def __exit__(self,*args):pass
    def extract_info(self,*args,**kwargs):raise ValueError('synthetic')
-  backend=object.__new__(worker.Backend);backend.js_runtime='/node';backend.ffmpeg='/ffmpeg';backend.js_runtime='/explicit/node'
+  backend=object.__new__(worker.Backend);backend.ffmpeg='/ffmpeg';backend.js_runtime='/explicit/node'
   with patch.dict(sys.modules,{'yt_dlp':SimpleNamespace(YoutubeDL=YDL)}):
    backend.captions('https://www.youtube.com/watch?v=abcdefghijk')
    with self.assertRaises(ValueError):backend.download('https://www.youtube.com/watch?v=abcdefghijk')

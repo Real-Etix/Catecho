@@ -20,6 +20,8 @@ The Codex CLI must already be installed and signed in. The app checks `~/.local/
 | **Selection** / **Command–Option–R** | Reads selected text from the last external application when it exposes an Accessibility selection |
 | **Clipboard** | Reads copied text only at your click; no clipboard monitoring |
 | **Screen Area** | Lets you select a rectangle, then recognizes its text locally; Escape cancels |
+| **Video link** | Prepares captions or local speech transcription from accessible YouTube/Bilibili links, then summarizes; see [media setup](MEDIA.md) |
+| **Audio/video file** | Transcribes an explicitly chosen local file, then summarizes with timestamps |
 | **Browser companion** | Sends selected or rendered page text to the same panel; see [browser setup](../../BrowserExtension/README.md) |
 
 Accessibility permission is requested when you use Selection. Screen capture permission is requested when you use Screen Area. If an application does not expose its selection, copy the passage and choose Clipboard. Permission flows and app compatibility vary; the actual user-operated capture flows have not been exercised by automated development tests.
@@ -30,11 +32,11 @@ The panel preserves your current item. A new browser request reveals a **Next ca
 
 ## Scope and data handling
 
-- Labels distinguish selection, clipboard, screen and page captures. A page capture is the rendered text that the extractor could obtain, not a guarantee of the entire publication.
-- The first version handles text. Screen OCR can miss formulas and layout; images/diagrams are not uploaded. It does not ingest complete books or transcribe audio/video.
+- Labels distinguish selection, clipboard, screen, page and transcript captures. A page capture is the rendered text that the extractor could obtain, not a guarantee of the entire publication.
+- Screen OCR can miss formulas and layout; images/diagrams are not uploaded. Media reading covers captions or speech, not visual frames. Full-book ingestion remains deferred. See [media scope and setup](MEDIA.md).
 - Input above 80,000 UTF-8 bytes is rejected with a smaller-excerpt suggestion. No silent truncation or paywall bypass is attempted.
 - Captured text is sent to Codex for inference. Running Catecho locally does not make Codex inference offline. Your CLI account's usage limits apply.
-- The backend runs in a temporary directory with a read-only Codex sandbox; shell, browser, computer, apps, plugins, hooks, multi-agent and image tools are disabled and web search is disabled. Source content is treated as data.
+- The Codex backend runs in a temporary directory with a read-only Codex sandbox; shell, browser, computer, apps, plugins, hooks, multi-agent and image tools are disabled and web search is disabled. Source content is treated as data.
 - Temporary input/output files are removed after processing. Summaries are held in memory; saving a persistent library is a later feature. Pending browser captures exist locally until consumed or discarded; see browser setup for their location.
 - Valid source IDs confirm that references point to captured passages. They do not prove that every generated claim is correct.
 
