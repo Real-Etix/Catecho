@@ -37,6 +37,12 @@ test('object-valued caption text is rejected without coercion',async()=>{
  const result=await parse({player:player(),transcriptData:{transcriptSegmentListRenderer:{initialSegments:[{transcriptSegmentRenderer:{startMs:'0',endMs:'1000',snippet:{simpleText:{text:'must not stringify'}}}}]}}});
  assert.equal(result.error,'chrome_no_captions');
 });
+test('runs with any non-string text reject the whole cue without dropping content',async()=>{
+ for(const badRun of [{text:{value:'middle'}},{text:null},{text:7},null]){
+  const result=await parse({player:player(),transcriptData:{transcriptSegmentListRenderer:{initialSegments:[{transcriptSegmentRenderer:{startMs:'0',endMs:'1000',snippet:{runs:[{text:'before '},badRun,{text:'after'}]}}}]}}});
+  assert.equal(result.error,'chrome_no_captions');
+ }
+});
 test('no caption and excessive transcript bytes fail honestly',async()=>{
  assert.equal((await parse({player:player()})).error,'chrome_no_captions');
  assert.equal((await parse({player:player(),captionData:{events:[{tStartMs:0,dDurationMs:1000,segs:[{utf8:'中'.repeat(30000)}]}]}})).state,'error');

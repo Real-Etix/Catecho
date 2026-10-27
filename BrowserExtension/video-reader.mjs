@@ -66,7 +66,7 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
       if(typeof snippet.content==='string')return snippet.content;
       if(typeof snippet.simpleText==='string')return snippet.simpleText;
       if(typeof snippet.text==='string')return snippet.text;
-      return Array.isArray(snippet.runs)?snippet.runs.map(run=>run&&typeof run.text==='string'?run.text:'').join(''):'';
+      return Array.isArray(snippet.runs)&&snippet.runs.every(run=>run&&typeof run==='object'&&typeof run.text==='string')?snippet.runs.map(run=>run.text).join(''):'';
     };
     const queue=[data],seen=new WeakSet(); let count=0;
     while(queue.length && count++<50000){
