@@ -78,23 +78,30 @@ class Backend:
             raise MediaError('Run setup-reader-media.sh before reading media.', 'runtime_missing')
         config=json.loads((runtime/'config.json').read_text())
         self.model=Path(config['modelPath']);self.ffmpeg=config['ffmpegPath']
+        self.js_runtime=config.get('jsRuntimePath','')
+        if not self.js_runtime or not Path(self.js_runtime).is_absolute() or not os.access(self.js_runtime,os.X_OK):
+            raise MediaError('Run setup-reader-media.sh to configure Node 22 or newer.', 'runtime_missing')
         if not Path(self.ffmpeg).is_file() or not Path(self.ffmpeg).with_name('ffprobe').is_file():
             raise MediaError('FFmpeg is missing; run setup again.', 'ffmpeg_missing')
         if not self.model.is_absolute() or not (self.model/'model.bin').is_file():raise MediaError('Run setup-reader-media.sh to install the local base model.', 'runtime_missing')
     def captions(self,url):
         from yt_dlp import YoutubeDL
-        options=dict(skip_download=True,ignore_no_formats_error=True,noplaylist=True,quiet=True,no_warnings=True,logger=QuietLogger(),cachedir=False,proxy='',socket_timeout=15,retries=1)
+        options=dict(skip_download=True,ignore_no_formats_error=True,noplaylist=True,quiet=True,no_warnings=True,logger=QuietLogger(),cachedir=False,proxy='',socket_timeout=15,retries=1,js_runtimes={'node':{'path':self.js_runtime}},remote_components=[])
         try:
             with YoutubeDL(options) as ydl:
                 metadata=ydl.extract_info(url,download=False)
         except Exception:
             # The download path has its own metadata filter; never bypass duration bounds.
             return None
-        if not metadata or metadata.get('_type') in ('playlist','multi_video'):
+        if not metadata:
+            raise MediaError('Public video metadata is unavailable; choose a local audio/video file.', 'access_unavailable')
+        if metadata.get('_type') in ('playlist','multi_video'):
             raise MediaError('Use a single public video or local file.', 'invalid_input')
         duration=metadata.get('duration')
-        if not isinstance(duration,(int,float)) or not math.isfinite(duration) or not 0<duration<=7200:
-            raise MediaError('Video duration is unavailable or exceeds two hours.', 'too_long')
+        if isinstance(duration,bool) or not isinstance(duration,(int,float)) or not math.isfinite(duration) or duration<=0:
+            raise MediaError('Public video duration is unavailable; choose a local audio/video file.', 'access_unavailable')
+        if duration>7200:
+            raise MediaError('Video exceeds two hours; choose shorter media.', 'too_long')
         if (metadata.get('filesize') or metadata.get('filesize_approx') or 0)>MAX_MEDIA:
             raise MediaError('Media exceeds 512 MiB.', 'too_large')
         try:
@@ -120,7 +127,7 @@ class Backend:
             if max(data.get('downloaded_bytes') or 0,data.get('total_bytes') or 0,data.get('total_bytes_estimate') or 0)>MAX_MEDIA:raise MediaError('Media exceeds 512 MiB.')
             if sum(p.stat().st_size for p in Path.cwd().glob('media*') if p.is_file())>MAX_MEDIA:raise MediaError('Media exceeds 512 MiB.')
         # Adapted BiliNote YoutubeDownloader option/extract_info flow; fixed private output and bounds.
-        opts=dict(format='bestaudio[ext=m4a]/bestaudio/best',outtmpl=str(Path.cwd()/'media.%(ext)s'),noplaylist=True,quiet=True,no_warnings=True,logger=QuietLogger(),max_filesize=MAX_MEDIA,match_filter=bounded,progress_hooks=[progress],socket_timeout=15,retries=1,fragment_retries=1,cachedir=False,ffmpeg_location=self.ffmpeg,proxy='',ignoreconfig=True)
+        opts=dict(format='bestaudio[ext=m4a]/bestaudio/best',outtmpl=str(Path.cwd()/'media.%(ext)s'),noplaylist=True,quiet=True,no_warnings=True,logger=QuietLogger(),max_filesize=MAX_MEDIA,match_filter=bounded,progress_hooks=[progress],socket_timeout=15,retries=1,fragment_retries=1,cachedir=False,ffmpeg_location=self.ffmpeg,proxy='',ignoreconfig=True,js_runtimes={'node':{'path':self.js_runtime}},remote_components=[])
         with YoutubeDL(opts) as ydl:
             info=ydl.extract_info(url,download=True)
             if not info or info.get('_type') in ('playlist','multi_video'):raise MediaError('Use a single public video or a local file.')
