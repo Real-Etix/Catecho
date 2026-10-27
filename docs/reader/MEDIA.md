@@ -7,8 +7,8 @@ The media reader adds two explicit actions to Context Reader: **Video link** for
 ## Use the preview
 
 1. Quit the running Catecho using its menu or the radio's Quit control.
-2. Open `dist/access-preview/Catecho.app` from this project, or extract the sibling `Catecho-Video-Access-Fix.zip`. This is the updated direct-link build. Existing local runtime setup can be reused.
-3. Open Context Reader. Choose **Video link**, paste a full HTTPS YouTube or Bilibili BV link, then submit; or choose **Audio/video file** and select a file.
+2. Open `dist/paste-preview/Catecho.app` from this project, or extract the sibling `Catecho-Video-Reader.zip`. This includes the direct-link fixes and the Command–V correction. Existing local runtime setup can be reused.
+3. Open Context Reader. Choose **Video link**, paste a full HTTPS YouTube or Bilibili BV link with **Command–V (⌘V)**, then submit; or choose **Audio/video file** and select a file.
 4. During **Preparing transcript…**, Cancel stops extraction/transcription. Catecho then summarizes the transcript with the selected output language.
 5. Check the numbered source passages. Web-video timestamps link to the corresponding time; Bilibili links preserve the requested part. Local-file timestamps identify positions but do not launch a player.
 
@@ -64,8 +64,9 @@ Useful focused commands:
 PYTHON="$HOME/Library/Application Support/CatechoReader/MediaRuntime/venv/bin/python3" ./test-reader-media-worker.sh
 ./test-reader-media.sh
 ./test-reader-native.sh
+./test-reader-media-input.sh # Native synthetic dialog; requires normal desktop event dispatch
 ./test-reader-shutdown.sh
-./build.sh dist/access-preview
+./build.sh dist/paste-preview
 ```
 
 For manual media acceptance, try one short accessible video and one short local recording, switch English/Chinese output, follow a timestamp, cancel during preparation, and quit while preparing. These are new media flows; completing the earlier text/browser permission tests does not validate them automatically.

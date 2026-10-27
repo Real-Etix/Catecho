@@ -2,7 +2,9 @@
 
 Base `bb5bd74` · branch `feat/reader-media` · started 2026-10-27 (Asia/Shanghai).
 
-Latest: direct-link corrections are complete and reviewed through `7ff0860`. Real YouTube and Bilibili links both passed the production Swift transcript adapter and live Codex summary/citation validation. Use `dist/access-preview/Catecho.app` or sibling `Catecho-Video-Access-Fix.zip`. The user explicitly chose to keep link-pasting inside Catecho; no Chrome-click fallback was added. See [access correction evidence](ACCESS-FIX.md) and the final section below. Earlier failed public probes in this record are historical.
+Direct-link corrections are complete and reviewed through `7ff0860`. Real YouTube and Bilibili links both passed the production Swift transcript adapter and live Codex summary/citation validation. The user explicitly chose to keep link-pasting inside Catecho; no Chrome-click fallback was added. See [access correction evidence](ACCESS-FIX.md) and the follow-up sections below. Earlier failed public probes in this record are historical.
+
+Command–V follow-up: the user found that pasting into the video-link dialog failed. This was reproduced and corrected; the newest native build target is now `dist/paste-preview` (see the follow-up section below).
 
 The user authorized continuation of the original implementation sequence after completing the first-stage manual tests. Next stage is BiliNote video/audio extraction → existing Codex adapter → Catecho timestamped TLDR. See [design](../superpowers/specs/2026-10-27-reader-media.md) and [plan](../superpowers/plans/2026-10-27-reader-media.md).
 
@@ -65,3 +67,11 @@ Code: `bfa95cf` independent caption access/localized URLs, `f31f782` bounded pub
 - Worker tests: 36 passed. Swift media contract/process-cleanup tests passed. Existing application suite: 318 PASS records, exit0, no warnings/errors. App compilation passed. Bundle files exactly match source/setup/provenance; no bytecode/cache/test artifacts. Strict/deep signature and ZIP integrity checks passed.
 - Updated app: `dist/access-preview/Catecho.app`. Updated ZIP: sibling `Catecho-Video-Access-Fix.zip`; SHA-256 `4f845b8a45214ae5c2a1f4ddb41bb8fc6d57f320426defacb3823601c4aa50d1`.
 - Previous Context Reader and Media Reader ZIPs retain the hashes recorded above. No installed-app replacement, browser configuration change, dependency reinstall, push, merge or publication occurred. Quit the existing app before opening the updated copy, then use Context Reader → Video link.
+
+## Command–V follow-up — 2026-10-27
+
+Base `a47ebc6`. The accessory application had no nib-provided main Edit menu, so the standard Command–V event did not reach the video-link field editor. `ReaderMediaInput.videoLink()` now installs responder-chain Cut/Copy/Paste/Select All menu actions once before presenting the dialog. Existing main-menu entries are preserved. Quit uses the same `NSApp.terminate` path as the existing app control and retains the delegate's cleanup behavior.
+
+`test-reader-media-input.sh` uses the actual production modal and `NSApplication.sendEvent`. Its field editor substitutes only synthetic clipboard storage; it never reads or changes the system clipboard. With normal macOS desktop access, the regression failed before the fix and passed afterward for Command–V/A/C/X, committed input, repeat presentation and Cancel. Sandboxed event dispatch produced system-service errors and is not acceptance evidence. Existing `test-reader-native.sh` also passed. Video extraction/backend code is unchanged from the verified direct-link build.
+
+Focused review found no production issue. Its minor test observation was addressed by clearing the synthetic clipboard before Command–C and checking the copied value immediately; the final native regression passed. Release-style build, strict/deep signature, exact media-resource/source comparison and ZIP integrity checks passed. Current app: `dist/paste-preview/Catecho.app`; sibling ZIP: `Catecho-Video-Reader.zip`, SHA-256 `993c2b77e9dc8d7090e859cd164719b4f0a13e28ff2f121649f6e961b320c899`. Earlier app builds and packages remain available. No OS permission, browser setup, runtime install or backend change is required.

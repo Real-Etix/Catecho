@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
         return "bash '" + path.replacingOccurrences(of: "'", with: "'\"'\"'") + "'"
     }
     static func videoLink() -> String? {
+        ensureEditingMenu()
         let alert = NSAlert()
         alert.messageText = "Read a video link"
         alert.informativeText = "Paste a full HTTPS YouTube or Bilibili BV video link. Only captions or speech are read; visual frames are excluded."
@@ -17,6 +18,33 @@ import UniformTypeIdentifiers
         alert.accessoryView = field
         alert.window.initialFirstResponder = field
         return alert.runModal() == .alertFirstButtonReturn ? field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+    }
+    private static func ensureEditingMenu() {
+        // This accessory app has no nib-provided main menu. Standard editing
+        // shortcuts need menu actions routed to the active field editor.
+        let menu = NSApp.mainMenu ?? NSMenu()
+        let identifier = NSUserInterfaceItemIdentifier("Catecho.ReaderEditingMenu")
+        guard !menu.items.contains(where: { $0.identifier == identifier }) else { return }
+        if menu.items.isEmpty {
+            let application = NSMenuItem()
+            application.submenu = NSMenu(title: "Catecho")
+            application.submenu?.addItem(withTitle: "Quit Catecho", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+            menu.addItem(application)
+        }
+        let edit = NSMenuItem(title: "Edit", action: nil, keyEquivalent: "")
+        edit.identifier = identifier
+        let commands = NSMenu(title: "Edit")
+        for (title, action, key) in [
+            ("Cut", #selector(NSText.cut(_:)), "x"),
+            ("Copy", #selector(NSText.copy(_:)), "c"),
+            ("Paste", #selector(NSText.paste(_:)), "v"),
+            ("Select All", #selector(NSText.selectAll(_:)), "a")
+        ] {
+            commands.addItem(withTitle: title, action: action, keyEquivalent: key)
+        }
+        edit.submenu = commands
+        menu.addItem(edit)
+        NSApp.mainMenu = menu
     }
     static func localFile() -> URL? {
         let panel = NSOpenPanel()
