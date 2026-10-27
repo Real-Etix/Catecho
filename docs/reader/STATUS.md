@@ -4,7 +4,7 @@ Base: `f1082af` · Branch: `feat/context-reader` · Started: 2026-10-26 · Updat
 
 ## Resume here
 
-Implementation, component reviews and whole-branch review are complete. Reviewed implementation: `c09e4e3`. All required checks pass, and the local app package is ready for user-operated acceptance. No critical or important review findings remain. A manual Chrome load attempt then exposed Python cache files in the source folder; the packaging correction below addresses that blocker. The next step is the manual acceptance list below; do not restart product discovery. The original checkout and installed application are unchanged.
+Implementation, component reviews and whole-branch review are complete. Reviewed native implementation: `c09e4e3`; browser packaging correction: `52e8a0f`. Automated checks passed. On 2026-10-27 the user reported “all tests done” after the manual setup/testing walkthrough, with no further errors reported. Record this as user-reported completion, distinct from independently observed results. No critical or important review findings remain. Resume only for a new issue or requested feature; do not repeat completed setup or product discovery. Development preserved the original checkout and installed app.
 
 ## Canonical references
 
@@ -26,7 +26,7 @@ Implementation, component reviews and whole-branch review are complete. Reviewed
 
 ## Verification evidence
 
-These checks use synthetic input. No real screen, clipboard, document or browser profile was read for testing.
+The agent-run checks below used synthetic input. The agent did not read a real user screen, clipboard, document or browser profile to run them. User-operated testing is recorded separately below.
 
 | Check | Result |
 | --- | --- |
@@ -47,16 +47,16 @@ The first live Codex attempt failed because the development sandbox prevented ru
 
 ## Local handoff
 
-Source is preserved on `feat/context-reader`; no merge, push or installation was performed. The app is built from `c09e4e3`. The sibling output `Catecho-Context-Reader.zip` contains this app; SHA-256: `13211c892a9020ae9a2316662b2dff87a75cb17b045b774709f551d10e6943d4`. The browser companion and setup instructions remain in this source tree.
+Source is preserved on `feat/context-reader`; development did not merge, push or replace the installed app. The user subsequently completed the manual setup walkthrough. The app is built from `c09e4e3`. The sibling output `Catecho-Context-Reader.zip` contains this app; SHA-256: `13211c892a9020ae9a2316662b2dff87a75cb17b045b774709f551d10e6943d4`. The browser companion and setup instructions remain in this source tree.
 
-## Remaining user-operated acceptance
+## User-operated acceptance — reported complete 2026-10-27
 
-These flows were not exercised and must not be described as verified or installed:
+After the walkthrough and Chrome cache correction, the user reported “all tests done.” No further failure was reported. The walkthrough covered the following flows; completion is based on the user report, not independent observation or saved per-test results:
 
 - Copied and Accessibility-selected text in the user's preferred apps; Command–Option–R focus behavior.
 - Screen Recording permission, interactive rectangle selection, Escape cancellation and a real AppKit Quit gesture during capture/inference.
 - Chrome extension registration, native messaging and cold app launch in the user's profile.
-- Chinese summary output through the live provider (language routing is tested; live smoke output was English).
+- English and Chinese summary output through the live provider; the separate agent-run live smoke test used English.
 
 ## Shutdown decision
 
@@ -74,4 +74,4 @@ The user reported Chrome rejecting `__pycache__` while loading `BrowserExtension
 
 Removed the generated caches. Added `package-browser-extension.py` to copy only the six browser runtime assets into `dist/ReadWithCatecho`; it never copies Python tools, tests or caches and refuses unrelated output contents without deleting them. Updated setup to load that generated folder and documented extension-ID re-registration when switching paths. Python test commands now use `PYTHONDONTWRITEBYTECODE=1` so subprocess imports also avoid caches.
 
-Verification: the packaging check failed before the packager existed, then passed. Committed regression uses a synthetic source tree contaminated with root/nested caches and verifies exact runtime assets, manifest references, repeat packaging and preservation of unrelated output files. Python host/installer tests passed (11), Node tests passed (6), packaging regressions passed (2), and both source/generated extension directories contained no reserved-name entries after the tests. `git diff --check` passed. Chrome retry and native-host registration in the user's actual profile still require user confirmation; no extension was installed by this fix. The native app binary and ZIP are unchanged.
+Verification: the packaging check failed before the packager existed, then passed. Committed regression uses a synthetic source tree contaminated with root/nested caches and verifies exact runtime assets, manifest references, repeat packaging and preservation of unrelated output files. Python host/installer tests passed (11), Node tests passed (6), packaging regressions passed (2), and both source/generated extension directories contained no reserved-name entries after the tests. `git diff --check` passed. The user subsequently reported completing all manual tests after the reload instructions. The agent did not install an extension during this fix. The native app binary and ZIP are unchanged.
