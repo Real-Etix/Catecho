@@ -77,7 +77,7 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
         try{player=document.querySelector('#movie_player')?.getPlayerResponse?.() || globalThis.ytInitialPlayerResponse;}catch{}
         // Some installed add-ons replace the public player response. Recover only matching
         // first-party watch HTML, once; never fabricate client tokens or export session data.
-        if(!player?.videoDetails || (!player.captions && !session.freshTried)){
+        if(!session.freshTried && (!player?.videoDetails || !player.captions)){
           session.freshTried=true;
           try{
             const html=await fetchText(sourceURL,h=>h==='www.youtube.com');
@@ -108,7 +108,7 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
       if(!data && track && !snapshot){
         try{const url=new URL(track.baseUrl);url.searchParams.set('fmt','json3');data=await fetchText(url.href,h=>h==='www.youtube.com'||h==='youtube.com');}catch{}
       }
-      if(data)segments=parseCaptions(data);
+      if(data){try{segments=parseCaptions(data);}catch{}}
       if(!segments?.length){
         let transcriptData=snapshot?.transcriptData;
         if(!snapshot){

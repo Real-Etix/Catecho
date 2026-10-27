@@ -39,6 +39,31 @@ test('new full transcript view-model list is accepted without relying on visible
  const transcriptData={transcriptSegmentListRenderer:{initialSegments:[{transcriptSegmentViewModel:{startMs:'1000',endMs:'2000',snippet:{content:'新版完整字幕'}}}]}};
  assert.equal((await parse({player:player(),transcriptData})).transcript?.segments[0]?.text,'新版完整字幕');
 });
+test('YouTube watch-page recovery runs once across repeated polls without player metadata',async()=>{
+ const saved=Object.fromEntries(['location','document','ytInitialPlayerResponse','fetch','__catechoVideoReads'].map(key=>[key,globalThis[key]]));
+ const calls=[];
+ try{
+  globalThis.location={href:yt};
+  globalThis.document={querySelectorAll:()=>[],querySelector:()=>null};
+  delete globalThis.ytInitialPlayerResponse;
+  delete globalThis.__catechoVideoReads;
+  globalThis.fetch=async url=>{calls.push(url);return new Response('<html>No player metadata yet</html>');};
+  const isolatedReader=Function(`return (${module.readVideoPage.toString()})`)();
+  for(let poll=0;poll<3;poll++)assert.deepEqual(await isolatedReader({sourceURL:yt,token:'missing-metadata-fixture'}),{state:'pending',reason:'preparing'});
+  assert.deepEqual(calls,[yt]);
+ }finally{for(const [key,value]of Object.entries(saved)){if(value===undefined)delete globalThis[key];else globalThis[key]=value;}}
+});
+test('malformed YouTube caption JSON falls back to complete initialSegments and rejects partial data',async()=>{
+ const transcriptData={transcriptSegmentListRenderer:{initialSegments:[{transcriptSegmentRenderer:{startMs:'1000',endMs:'3000',snippet:{runs:[{text:'完整备用字幕'}]}}}]}};
+ const snapshot={player:player(),captionData:'{malformed JSON',transcriptData};
+ const result=await parse(snapshot);
+ assert.equal(result.state,'success');
+ assert.deepEqual(result.transcript.segments,[{start:1,end:3,text:'完整备用字幕'}]);
+ transcriptData.transcriptSegmentListRenderer.continuations=[{nextContinuationData:{}}];
+ assert.equal((await parse(snapshot)).error,'chrome_no_captions');
+ delete snapshot.transcriptData;
+ assert.equal((await parse(snapshot)).error,'chrome_no_captions');
+});
 test('Bilibili uses browser session for metadata and omits credentials on public subtitle CDN',async()=>{
  const saved=Object.fromEntries(['location','document','__INITIAL_STATE__','fetch'].map(key=>[key,globalThis[key]])),calls=[];
  try{

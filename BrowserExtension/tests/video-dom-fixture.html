@@ -11,6 +11,13 @@ async function runVideoDOMTests(readVideoPage,mountVideoJobPage) {
   check(parsed.duration===120 && parsed.transcript.segments[1].end===6,'full duration became last cue');
   const malformed=await readVideoPage({sourceURL,snapshot:{player,captionData:'<transcript><text start="1">unclosed'}});
   check(malformed.state==='error','malformed XML accepted');
+  const transcriptData={transcriptSegmentListRenderer:{initialSegments:[{transcriptSegmentRenderer:{startMs:'1000',endMs:'3000',snippet:{runs:[{text:'完整 XML 备用字幕'}]}}}]}};
+  const recovered=await readVideoPage({sourceURL,snapshot:{player,captionData:'<transcript><text start="1">unclosed',transcriptData}});
+  check(recovered.state==='success','malformed XML prevented complete transcript fallback');
+  check(recovered.transcript.segments[0].text==='完整 XML 备用字幕','malformed XML fallback text lost');
+  transcriptData.transcriptSegmentListRenderer.continuations=[{}];
+  const partial=await readVideoPage({sourceURL,snapshot:{player,captionData:'<transcript><text start="1">unclosed',transcriptData}});
+  check(partial.state==='error','malformed XML fallback accepted partial transcript');
   let receive,disconnect,permissions=0,connections=0;const sent=[];
   const port={onMessage:{addListener:f=>receive=f},onDisconnect:{addListener:f=>disconnect=f},postMessage:m=>sent.push(m)};
   const api={runtime:{connect:()=>{connections++;return port;}},permissions:{request:async value=>{check(value.origins[0]==='https://www.youtube.com/*','wrong site grant');permissions++;return true;}}};
@@ -27,6 +34,6 @@ async function runVideoDOMTests(readVideoPage,mountVideoJobPage) {
   receive({state:'error',error:'chrome_no_captions'});receive({state:'closed',success:false});disconnect();
   check(document.querySelector('#status').textContent.includes('complete caption transcript is not available'),'caption error lost on close');
   check(connections===1,'failed job silently reconnected');
-  document.querySelector('#result').textContent='PASS: actual XML DOM parsing, malformed XML, safe job-page text, gesture permission, verification/error lifecycle';
+  document.querySelector('#result').textContent='PASS: actual XML DOM parsing, malformed XML full fallback and partial rejection, safe job-page text, gesture permission, verification/error lifecycle';
 }
 </script>
