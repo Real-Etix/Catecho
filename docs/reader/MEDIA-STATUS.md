@@ -2,6 +2,8 @@
 
 Base `bb5bd74` · branch `feat/reader-media` · started 2026-10-27 (Asia/Shanghai).
 
+Latest: direct-link corrections are complete and reviewed through `7ff0860`. Real YouTube and Bilibili links both passed the production Swift transcript adapter and live Codex summary/citation validation. Use `dist/access-preview/Catecho.app` or sibling `Catecho-Video-Access-Fix.zip`. The user explicitly chose to keep link-pasting inside Catecho; no Chrome-click fallback was added. See [access correction evidence](ACCESS-FIX.md) and the final section below. Earlier failed public probes in this record are historical.
+
 The user authorized continuation of the original implementation sequence after completing the first-stage manual tests. Next stage is BiliNote video/audio extraction → existing Codex adapter → Catecho timestamped TLDR. See [design](../superpowers/specs/2026-10-27-reader-media.md) and [plan](../superpowers/plans/2026-10-27-reader-media.md).
 
 - Research complete: upstream `90940fde4d224d0f69ad99674f4af0a1ea52d3c4`, MIT. Main API includes upstream LLM generation, so use a narrow pinned downloader/transcriber subset. Known snippet-object timestamp compatibility fix required.
@@ -10,26 +12,26 @@ The user authorized continuation of the original implementation sequence after c
 - Task 3 native integration: complete and reviewed (`0e2432c`, `128ae56`). Model and after-parent-exit shutdown tests passed; synthetic media loading/result/setup-error views inspected. The final preview build, whole-stage review, bundled-worker smoke, signature and ZIP verification passed. Reviewed implementation: `7303bac`; no remaining review findings.
 - Existing working app and browser setup stay available. New build target is `dist/media-preview`.
 - Default Application Support runtime setup completed. Real Swift adapter → generated-speech ASR → timestamped document → live Codex English TLDR passed.
-- Public access probes: YouTube `jNQXAC9IVRw` requested sign-in/bot verification and supplied no duration; Bilibili `BV1BM411G7TU` returned HTTP 412. Neither live extraction succeeded. Missing-duration messaging and current YouTube JS dependencies were corrected in `ffaa992`. No cookies/profile were read.
+- Initial public access probes: YouTube `jNQXAC9IVRw` requested sign-in/bot verification and supplied no duration; Bilibili `BV1BM411G7TU` returned HTTP 412. Neither initial extraction succeeded. Missing-duration messaging and current YouTube JS dependencies were corrected in `ffaa992`. The subsequent direct-link corrections and successful live checks are recorded below. No browser cookies/profile were read.
 
 ## Verification ledger
 
 | Check | Evidence |
 | --- | --- |
-| Worker fixtures | 18 passing after the YouTube dependency and limit-error follow-ups; modern subtitle objects, caption preference, fallback, bounds, POST transport and Bilibili part rejection |
+| Worker fixtures | 36 passing after direct-link corrections; independent caption provenance, real yt-dlp typed rejection/header propagation, Bilibili page identity/part/duration checks, preview rejection, bounded anonymous bootstrap and existing limits/cleanup |
 | Media core | Request and transcript validation, Unicode/timestamp grouping, safe source links; fake subprocess failures, output bounds, timeout, immediate descendant termination and temp cleanup passed |
 | Existing reader core | `./test-reader.sh` passed |
 | Native model | Preparation → summary order, stale completion, cancellation/retry, selected output language, input/reset behavior, interrupted setup readiness checks passed |
 | Quit cleanup | `./test-reader-shutdown.sh` passed with normal macOS process inspection; media launcher/descendant and temp cleanup checked after parent exit |
 | Existing application | `./test.sh` exited 0 with 318 PASS records and no warnings/errors |
-| Real media + AI | `./test-reader-media-live.sh --codex` passed using generated speech, installed default runtime, production Swift adapter, local ASR and live English Codex summary/citation validation |
+| Real media + AI | Generated speech passed through local ASR/live Codex. Public YouTube captions and Bilibili audio also passed the production Swift adapter and live Codex; details below |
 | Preview UI | Native loading/result/setup-error images rendered with synthetic data and inspected; no screen/clipboard read |
 
 Generated speech is synthetic input; it is separate from manual native chooser testing and from external-site availability. No private recording, browser profile or cookies were read during verification.
 
 ## Known limits
 
-Video links require public access without imported cookies. Live public-site probes did not succeed on this network: YouTube requested sign-in/bot verification; Bilibili returned HTTP 412. The initial YouTube missing-duration response incorrectly appeared as “too long”; this was corrected to an access error in `ffaa992`. These are not successful platform acceptance tests.
+Video links require accessible public content without imported browser/account cookies. Public YouTube and Bilibili samples now pass on this network. Other videos can still require login, subscriptions or regional access, and provider/CDN behavior can change. A successful sample is not a guarantee for every link. The earlier missing-duration response and downloader rejection errors now preserve accurate access/duration/size guidance.
 
 Local files and captions cover speech/text, not frames or diagrams. Current limits are 512 MiB, two hours, 80,000 rendered transcript UTF-8 bytes and 15-minute preparation. Summaries use Codex online; local ASR uses the installed base model. Source citations identify passages and do not guarantee factual accuracy.
 
@@ -39,7 +41,7 @@ First-stage macOS and Chrome manual acceptance remains recorded in STATUS.md. Ne
 
 Installed the private runtime at `~/Library/Application Support/CatechoReader/MediaRuntime`. Setup pins Python dependencies, the multilingual base-model revision and `yt-dlp-ejs==0.8.0`, discovers existing Node 22+ and records its absolute path. Existing Node v24.18.0 and FFmpeg were used; no global Node/FFmpeg install was performed. Node is explicitly enabled for yt-dlp and remote component fetching is disabled. The model is fetched only during setup. Native setup guidance resolves to the setup script in the app bundle, including after moving the app.
 
-Final worker suite: 18 tests passed, including the typed oversized-ASR error correction in `7303bac`; the preceding 16-test suite also passed in the installed default runtime. Removed redundant test fixture assignments identified by component review. App resources match current source, contain no Python bytecode/caches/tests, and strict/deep ad-hoc signature verification passed.
+At the original media handoff, 18 worker tests passed, including the typed oversized-ASR error correction in `7303bac`; the preceding 16-test suite also passed in the installed default runtime. Removed redundant test fixture assignments identified by component review. The updated direct-link build has 36 passing worker tests, matching bundled sources, no Python bytecode/caches/tests, and a verified strict/deep ad-hoc signature.
 
 ## Completed handoff — 2026-10-27
 
@@ -53,3 +55,13 @@ Whole-stage review approved at `7303bac`, with no remaining findings. The final 
 - Changes are committed locally on `feat/reader-media`. No merge, push, publication or installed-app replacement occurred. No previous manual setup was repeated.
 
 Implementation is complete for this media stage. Start with [MEDIA.md](MEDIA.md) for usage. The remaining acceptance is user-operated media input and accessible content; future saved-library/full-book work is a separate stage. Do not restart this implementation or repeat completed permission tests.
+
+## Direct-link correction handoff — 2026-10-27
+
+Code: `bfa95cf` independent caption access/localized URLs, `f31f782` bounded public Bilibili page path and typed download rejections, `e35ac4a` preview completeness checks, `7ff0860` full HTTP audio-range requests. Both independent review findings were fixed and their focused follow-ups approved. Root AGENTS.md remains the durable guide; investigation and verification details belong in ACCESS-FIX.md.
+
+- YouTube `dQw4w9WgXcQ`: 61 caption segments → 8 timestamped passages → live Codex TLDR with 3 valid cited points (English requested).
+- Bilibili `BV1BM411G7TU`: full public lecture audio → local ASR → 18 timestamped passages → live Codex TLDR with 4 valid cited points (Simplified Chinese requested). This uses the actual private production worker environment and Swift/Codex adapters. No transcript, media, session-cookie values or signed audio URLs were retained in Git.
+- Worker tests: 36 passed. Swift media contract/process-cleanup tests passed. Existing application suite: 318 PASS records, exit0, no warnings/errors. App compilation passed. Bundle files exactly match source/setup/provenance; no bytecode/cache/test artifacts. Strict/deep signature and ZIP integrity checks passed.
+- Updated app: `dist/access-preview/Catecho.app`. Updated ZIP: sibling `Catecho-Video-Access-Fix.zip`; SHA-256 `4f845b8a45214ae5c2a1f4ddb41bb8fc6d57f320426defacb3823601c4aa50d1`.
+- Previous Context Reader and Media Reader ZIPs retain the hashes recorded above. No installed-app replacement, browser configuration change, dependency reinstall, push, merge or publication occurred. Quit the existing app before opening the updated copy, then use Context Reader → Video link.
