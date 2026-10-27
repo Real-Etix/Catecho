@@ -80,6 +80,9 @@ struct ReaderMediaProcess: ReaderMediaReading {
             // Clean descendants even if the launcher exited first. Keep ownership until cleanup finishes.
             kill(-pid, SIGTERM); usleep(100_000); kill(-pid, SIGKILL)
             if !reaped { while waitpid(pid, &status, 0) == -1 && errno == EINTR {} }
+            // A successful kill only queues the signal. Descendants must finish exiting
+            // before their private working directory and the job ownership are released.
+            while Self.groupHasLiveProcesses(pid) { usleep(10_000) }
         }
         let started = DispatchTime.now().uptimeNanoseconds
         var total = 0
@@ -118,6 +121,32 @@ struct ReaderMediaProcess: ReaderMediaReading {
         do { transcript = try JSONDecoder().decode(ReaderTranscript.self, from: data) }
         catch { throw ReaderError("The media worker returned malformed transcript JSON.") }
         return try transcript.capture(for: request)
+    }
+
+    private static func groupHasLiveProcesses(_ group: pid_t) -> Bool {
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PGRP, group]
+        while true {
+            var size = 0
+            if sysctl(&mib, u_int(mib.count), nil, &size, nil, 0) != 0 {
+                // Never release ownership on a failed inspection. ESRCH is the only
+                // kill result that proves the entire process group has disappeared.
+                return kill(-group, 0) == 0 || errno != ESRCH
+            }
+            var processes = [kinfo_proc](repeating: kinfo_proc(), count: size / MemoryLayout<kinfo_proc>.stride + 1)
+            size = processes.count * MemoryLayout<kinfo_proc>.stride
+            let result = processes.withUnsafeMutableBytes { buffer in
+                sysctl(&mib, u_int(mib.count), buffer.baseAddress, &size, nil, 0)
+            }
+            if result != 0 {
+                if errno == ENOMEM { continue } // Membership grew between snapshots.
+                return kill(-group, 0) == 0 || errno != ESRCH
+            }
+            // Orphan zombies belong to launchd, cannot execute or touch files, and
+            // cannot be reaped by us. The directly owned launcher is reaped above.
+            return processes.prefix(size / MemoryLayout<kinfo_proc>.stride).contains {
+                Int32($0.kp_proc.p_stat) != SZOMB
+            }
+        }
     }
 
     private static func outputData(_ url: URL) throws -> Data {

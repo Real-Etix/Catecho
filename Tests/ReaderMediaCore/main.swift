@@ -63,10 +63,10 @@ func rejects(_ body: () throws -> Void) { do { try body(); fatalError("Expected 
    root = pathlib.Path(__file__).parent
    mode = pathlib.Path(__file__).name
    output = pathlib.Path(args[args.index('--output')+1])
-   child = None
+   children = []
    if mode in ['sleep','orphan']:
-       child = subprocess.Popen([sys.executable, '-c', 'import signal,time; signal.signal(signal.SIGTERM,signal.SIG_IGN); time.sleep(60)'])
-   (root / ('trace-' + mode)).write_text(json.dumps({'pid':os.getpid(),'child':child.pid if child else None,'cwd':os.getcwd()}))
+       children = [subprocess.Popen([sys.executable, '-c', 'import signal,time; signal.signal(signal.SIGTERM,signal.SIG_IGN); time.sleep(60)']) for _ in range(24)]
+   (root / ('trace-' + mode)).write_text(json.dumps({'pid':os.getpid(),'children':[child.pid for child in children],'cwd':os.getcwd()}))
    if mode=='failure': output.write_text('{"error":"access_unavailable"}'); sys.exit(3)
    if mode=='sleep': time.sleep(60)
    if mode=='flood': sys.stdout.write('x'*300000); sys.stdout.flush(); time.sleep(60)
@@ -87,11 +87,8 @@ func rejects(_ body: () throws -> Void) { do { try body(); fatalError("Expected 
    check(!FileManager.default.fileExists(atPath: trace["cwd"] as! String), "Media temp cleanup: \(mode)")
    let pid = Int32((trace["pid"] as! NSNumber).intValue)
    check(kill(pid, 0) == -1 && errno == ESRCH, "Worker reaped: \(mode)")
-   if let child = trace["child"] as? NSNumber {
-    var stopped = false
-    for _ in 0..<100 { if kill(child.int32Value, 0) == -1 && errno == ESRCH { stopped = true; break }; usleep(20_000) }
-    if !stopped { kill(child.int32Value, SIGKILL) }
-    check(stopped, "Child stopped: \(mode)")
+   for child in trace["children"] as! [NSNumber] {
+    check(kill(child.int32Value, 0) == -1 && errno == ESRCH, "Child stopped before read returns: \(mode)")
    }
   }
   for mode in ["success", "orphan"] { let result = try await adapter(mode).read(request); check(result.kind == .transcript, "Fake worker result"); try cleaned(mode) }
