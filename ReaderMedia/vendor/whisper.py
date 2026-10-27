@@ -2,6 +2,10 @@
 from .models import TranscriptResult, TranscriptSegment
 from pathlib import Path
 
+class TranscriptionLimitError(ValueError):
+    """The transcript exceeds a supported text or segment bound."""
+
+
 class WhisperTranscriber:
     def __init__(self, model_path):
         from faster_whisper import WhisperModel
@@ -17,6 +21,6 @@ class WhisperTranscriber:
             text = seg.text.strip()
             text_bytes += len(text.encode('utf-8'))
             if len(segments) >= 20000 or text_bytes > 80000:
-                raise ValueError('Transcript exceeds limits')
+                raise TranscriptionLimitError('Transcript exceeds limits')
             segments.append(TranscriptSegment(start=seg.start, end=seg.end, text=text))
         return TranscriptResult(language=info.language, full_text='', segments=segments)

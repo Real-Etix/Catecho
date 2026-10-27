@@ -139,8 +139,11 @@ class Backend:
         data=subprocess.run([probe,'-v','error','-show_entries','format=duration','-of','json',str(path)],capture_output=True,timeout=30,check=True)
         duration=float(json.loads(data.stdout)['format']['duration'])
         if not math.isfinite(duration) or not 0<duration<=7200:raise MediaError('Media exceeds two hours or has no usable duration.', 'too_long')
-        from vendor.whisper import WhisperTranscriber
-        return WhisperTranscriber(self.model).transcript(path)
+        from vendor.whisper import WhisperTranscriber, TranscriptionLimitError
+        try:
+            return WhisperTranscriber(self.model).transcript(path)
+        except TranscriptionLimitError:
+            raise MediaError('Transcript exceeds supported limits; choose shorter media.', 'too_large') from None
 
 class Deadline(BaseException):
     pass
