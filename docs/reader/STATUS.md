@@ -4,7 +4,7 @@ Base: `f1082af` · Branch: `feat/context-reader` · Started: 2026-10-26 · Updat
 
 ## Resume here
 
-Implementation, component reviews and whole-branch review are complete. Reviewed native implementation: `c09e4e3`; browser packaging correction: `52e8a0f`. Automated checks passed. On 2026-10-27 the user reported “all tests done” after the manual setup/testing walkthrough, with no further errors reported. Record this as user-reported completion, distinct from independently observed results. No critical or important review findings remain. Resume only for a new issue or requested feature; do not repeat completed setup or product discovery. Development preserved the original checkout and installed app.
+Implementation, component reviews and whole-branch review are complete. Reviewed native implementation: `c09e4e3`; browser packaging correction: `52e8a0f`. Automated checks passed. On 2026-10-27 the user reported “all tests done” after the manual setup/testing walkthrough, with no further errors reported. Record this as user-reported completion, distinct from independently observed results. No critical or important review findings remain. The user subsequently authorized the next stage; resume from [MEDIA-STATUS.md](MEDIA-STATUS.md). Do not repeat completed first-stage setup or product discovery. Development preserved the original checkout and installed app.
 
 ## Canonical references
 
