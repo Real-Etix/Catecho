@@ -1,0 +1,8 @@
+{
+  "backend/app/downloaders/youtube_subtitle.py": "3e6bc6b82118b61e523375a40ccf49b2f7a890517cd5de3b4bc32cbf5c35ecaa",
+  "backend/app/downloaders/bilibili_subtitle.py": "79bc63857f003f36fd7275b6971f2c38adfa895cc62fb8e7f879107a7704b868",
+  "backend/app/models/transcriber_model.py": "61ab2a4255ca5595349f7911f467eb92f32f0e861115eb299c919ccadafd441a",
+  "LICENSE": "8fc50b37788f8b6c448bf06a9dba55f6f50b4274d6fee2e4a95e91e239f5ced8",
+  "backend/app/transcriber/whisper.py": "bba7745d318d1d87dd3381236a2ab40dc7e20a9f9fdc3bfdbd0f6abdca2a97d6",
+  "backend/app/downloaders/youtube_downloader.py": "f903ab119aff0c008c5bdb6f88ab88a592fbf6401759f148cdd4ae896949e575"
+}
