@@ -53,6 +53,49 @@ test('YouTube watch-page recovery runs once across repeated polls without player
   assert.deepEqual(calls,[yt]);
  }finally{for(const [key,value]of Object.entries(saved)){if(value===undefined)delete globalThis[key];else globalThis[key]=value;}}
 });
+test('matching recovered YouTube metadata survives until complete UI transcript arrives',async()=>{
+ const saved=Object.fromEntries(['location','document','ytInitialPlayerResponse','fetch','__catechoVideoReads'].map(key=>[key,globalThis[key]]));
+ try{
+  for(const exposed of [undefined,player({videoDetails:{videoId:'XSfmOH_xVSU',lengthSeconds:'1',title:'Altered metadata'}})]){
+   const calls=[];let transcriptData;
+   globalThis.location={href:yt};
+   globalThis.document={querySelectorAll:selector=>selector==='ytd-transcript-renderer'?[{data:transcriptData}]:[],querySelector:()=>null};
+   globalThis.ytInitialPlayerResponse=exposed;
+   delete globalThis.__catechoVideoReads;
+   globalThis.fetch=async url=>{calls.push(url);return new Response(`var ytInitialPlayerResponse = ${JSON.stringify(player())};`);};
+   const isolatedReader=Function(`return (${module.readVideoPage.toString()})`)();
+   const request={sourceURL:yt,token:'recovered-metadata-fixture'};
+   assert.deepEqual(await isolatedReader(request),{state:'pending',reason:'preparing'});
+   transcriptData={transcriptSegmentListRenderer:{initialSegments:[{transcriptSegmentRenderer:{startMs:'1000',endMs:'3000',snippet:{runs:[{text:'延迟完整字幕'}]}}}]}};
+   const result=await isolatedReader(request);
+   assert.equal(result.state,'success');
+   assert.equal(result.duration,4712);
+   assert.equal(result.transcript.title,'讲座');
+   assert.equal(result.transcript.sourceURL,yt);
+   assert.deepEqual(result.transcript.segments,[{start:1,end:3,text:'延迟完整字幕'}]);
+   assert.deepEqual(calls,[yt]);
+   globalThis.location.href='https://www.youtube.com/watch?v=aaaaaaaaaaa';
+   assert.equal((await isolatedReader(request)).error,'chrome_navigation');
+  }
+ }finally{for(const [key,value]of Object.entries(saved)){if(value===undefined)delete globalThis[key];else globalThis[key]=value;}}
+});
+test('wrong-ID YouTube watch recovery is never reused for a later UI transcript',async()=>{
+ const saved=Object.fromEntries(['location','document','ytInitialPlayerResponse','fetch','__catechoVideoReads'].map(key=>[key,globalThis[key]]));
+ const calls=[];let transcriptData;
+ try{
+  globalThis.location={href:yt};
+  globalThis.document={querySelectorAll:selector=>selector==='ytd-transcript-renderer'?[{data:transcriptData}]:[],querySelector:()=>null};
+  delete globalThis.ytInitialPlayerResponse;
+  delete globalThis.__catechoVideoReads;
+  globalThis.fetch=async url=>{calls.push(url);return new Response(`var ytInitialPlayerResponse = ${JSON.stringify(player({videoDetails:{videoId:'aaaaaaaaaaa',lengthSeconds:'4712',title:'Wrong video'}}))};`);};
+  const isolatedReader=Function(`return (${module.readVideoPage.toString()})`)();
+  const request={sourceURL:yt,token:'wrong-recovered-metadata-fixture'};
+  assert.deepEqual(await isolatedReader(request),{state:'pending',reason:'preparing'});
+  transcriptData={transcriptSegmentListRenderer:{initialSegments:[{transcriptSegmentRenderer:{startMs:'1000',endMs:'3000',snippet:{runs:[{text:'不能误用的字幕'}]}}}]}};
+  assert.deepEqual(await isolatedReader(request),{state:'pending',reason:'preparing'});
+  assert.deepEqual(calls,[yt]);
+ }finally{for(const [key,value]of Object.entries(saved)){if(value===undefined)delete globalThis[key];else globalThis[key]=value;}}
+});
 test('malformed YouTube caption JSON falls back to complete initialSegments and rejects partial data',async()=>{
  const transcriptData={transcriptSegmentListRenderer:{initialSegments:[{transcriptSegmentRenderer:{startMs:'1000',endMs:'3000',snippet:{runs:[{text:'完整备用字幕'}]}}}]}};
  const snapshot={player:player(),captionData:'{malformed JSON',transcriptData};

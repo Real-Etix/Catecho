@@ -74,7 +74,7 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
     if(expected.provider==='youtube'){
       let player=snapshot?.player;
       if(!snapshot){
-        try{player=document.querySelector('#movie_player')?.getPlayerResponse?.() || globalThis.ytInitialPlayerResponse;}catch{}
+        try{player=session.recoveredPlayer || document.querySelector('#movie_player')?.getPlayerResponse?.() || globalThis.ytInitialPlayerResponse;}catch{}
         // Some installed add-ons replace the public player response. Recover only matching
         // first-party watch HTML, once; never fabricate client tokens or export session data.
         if(!session.freshTried && (!player?.videoDetails || !player.captions)){
@@ -88,7 +88,7 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
               let depth=0,quoted=false,escaped=false;
               for(let i=start;i<html.length;i++){
                 const c=html[i]; if(quoted){if(escaped)escaped=false;else if(c==='\\')escaped=true;else if(c==='"')quoted=false;continue;}
-                if(c==='"')quoted=true;else if(c==='{')depth++;else if(c==='}'&&!--depth){const fresh=JSON.parse(html.slice(start,i+1));if(fresh.videoDetails?.videoId===expected.id)player=fresh;break;}
+                if(c==='"')quoted=true;else if(c==='{')depth++;else if(c==='}'&&!--depth){const fresh=JSON.parse(html.slice(start,i+1));if(fresh.videoDetails?.videoId===expected.id)player=session.recoveredPlayer=fresh;break;}
               }
               if(player?.captions)break;
             }
