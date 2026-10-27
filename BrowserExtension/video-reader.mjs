@@ -68,6 +68,11 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
       if(typeof snippet.text==='string')return snippet.text;
       return Array.isArray(snippet.runs)&&snippet.runs.every(run=>run&&typeof run==='object'&&typeof run.text==='string')?snippet.runs.map(run=>run.text).join(''):'';
     };
+    // Fixed slot/mask order only; never emit provider field names or values.
+    const cueFields=['snippet','text','transcriptText','content','formattedText'];
+    const valueType = value => value==null?0:typeof value==='string'?1:Array.isArray(value)?3:typeof value==='object'?2:4;
+    const fieldMask = (value,fields) => fields.reduce((mask,key,index)=>mask|(value!=null&&Object.hasOwn(value,key)?1<<index:0),0);
+    let emptyCueRecorded=false;
     const queue=[data],seen=new WeakSet(); let count=0;
     while(queue.length && count++<50000){
       const value=queue.pop(); if(!value || typeof value!=='object' || seen.has(value))continue;seen.add(value);
@@ -77,7 +82,23 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
         diagnostics.segments=Math.min(Array.isArray(list.initialSegments)?list.initialSegments.length:0,20001);
         if(list.continuations?.length || !Array.isArray(list.initialSegments) || !list.initialSegments.length || list.initialSegments.length>20000 || list.initialSegments.some(x=>!x.transcriptSegmentRenderer && !x.transcriptSegmentViewModel)) return null;
         diagnostics.reason='parsed';diagnostics.segments=list.initialSegments.length;
-        return list.initialSegments.map(x=>{const item=x.transcriptSegmentRenderer||x.transcriptSegmentViewModel;return {start:Number(item.startMs)/1000,end:Number(item.endMs)/1000,text:snippetText(item.snippet)};});
+        return list.initialSegments.map(x=>{
+          const item=x.transcriptSegmentRenderer||x.transcriptSegmentViewModel,text=snippetText(item.snippet);
+          if(!text.trim()&&!emptyCueRecorded){
+            emptyCueRecorded=true;
+            diagnostics.cueKind=x.transcriptSegmentRenderer?1:2;
+            diagnostics.cueFields=fieldMask(item,cueFields);
+            for(const [index,key]of cueFields.entries()){
+              const value=item[key];diagnostics['cueType'+index]=valueType(value);
+              if(typeof value==='string')diagnostics['cueBytes'+index]=Math.min(bytes(value.slice(0,80001)),80001);
+            }
+            const snippet=item.snippet,runs=Array.isArray(snippet?.runs)?snippet.runs:[],first=runs[0];
+            diagnostics.cuePartFields=fieldMask(snippet,['content','simpleText','text','runs']);
+            diagnostics.cueRuns=Math.min(runs.length,20001);diagnostics.cueRunType=valueType(first);
+            diagnostics.cueRunFields=['text','content','simpleText'].reduce((mask,key,index)=>mask|(typeof first?.[key]==='string'?1<<index:0),0);
+          }
+          return {start:Number(item.startMs)/1000,end:Number(item.endMs)/1000,text};
+        });
       }
       for(const child of Object.values(value))if(child&&typeof child==='object'){if(queue.length>=50000)return null;queue.push(child);}
     }
@@ -254,6 +275,11 @@ export function sanitizeVideoDiagnostics(value) {
   for(const [key,max]of Object.entries(bounds)){
     const n=value[key];
     if(Number.isSafeInteger(n)&&n>=0&&(!key.endsWith('Status') || n===0 || (n>=100&&n<=599)))result[key]=Math.min(n,max);
+  }
+  const cueBounds={cueKind:2,cueFields:31,cuePartFields:15,cueRuns:20001,cueRunType:4,cueRunFields:7,cueType0:4,cueType1:4,cueType2:4,cueType3:4,cueType4:4,cueBytes0:80001,cueBytes1:80001,cueBytes2:80001,cueBytes3:80001,cueBytes4:80001};
+  for(const [key,max]of Object.entries(cueBounds)){
+    const n=value[key];
+    if(Number.isSafeInteger(n)&&n>=(key==='cueKind'?1:0)&&n<=max)result[key]=n;
   }
   return result;
 }

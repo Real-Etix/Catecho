@@ -276,3 +276,34 @@ test('validation diagnostics identify the rejected bound without exposing cue te
  assert.deepEqual(module.sanitizeVideoDiagnostics({validationIndex:999999,textBytes:999999,durationMs:999999999,startMs:999999999,endMs:999999999}),{validationIndex:20000,textBytes:80001,durationMs:7200000,startMs:7200001,endMs:7200001});
  assert.deepEqual(module.sanitizeVideoDiagnostics({validationIndex:-1,textBytes:Infinity,durationMs:NaN,startMs:0.5,endMs:'private'}),{});
 });
+test('first empty full-transcript cue reports numeric view-model shape without extracting alternate text',async()=>{
+ const initialSegments=[
+  {transcriptSegmentRenderer:{startMs:'0',endMs:'1000',snippet:'valid'}},
+  {transcriptSegmentViewModel:{startMs:'1000',endMs:'2000',text:{content:'PRIVATE alternate text'}}},
+  {transcriptSegmentRenderer:{startMs:'2000',endMs:'3000',snippet:{runs:['PRIVATE malformed run']}}}
+ ];
+ const result=await parse({player:player(),transcriptData:{transcriptSegmentListRenderer:{initialSegments}}});
+ assert.equal(result.state,'error');assert.equal(result.diagnostics.reason,'text_empty');assert.equal(result.diagnostics.validationIndex,1);
+ const shape=Object.fromEntries(Object.entries(result.diagnostics).filter(([key])=>key.startsWith('cue')));
+ assert.deepEqual(shape,{cueKind:2,cueFields:2,cueType0:0,cueType1:2,cueType2:0,cueType3:0,cueType4:0,cuePartFields:0,cueRuns:0,cueRunType:0,cueRunFields:0});
+ assert.doesNotMatch(JSON.stringify(result.diagnostics),/PRIVATE|snippet|transcriptText|formattedText|content/);
+ assert.deepEqual(module.sanitizeVideoDiagnostics(result.diagnostics),result.diagnostics);
+});
+test('malformed renderer shape records bounded string sizes, known masks and first run only',async()=>{
+ const item={startMs:'0',endMs:'1000',snippet:{content:{private:'PRIVATE'},simpleText:[],text:42,runs:[{text:{private:'PRIVATE'},content:'PRIVATE',simpleText:'PRIVATE'},'PRIVATE']},text:'私'.repeat(30000),transcriptText:null,content:[],formattedText:false};
+ const result=await parse({player:player(),transcriptData:{transcriptSegmentListRenderer:{initialSegments:[{transcriptSegmentRenderer:item}]}}});
+ assert.equal(result.diagnostics.reason,'text_empty');
+ const shape=Object.fromEntries(Object.entries(result.diagnostics).filter(([key])=>key.startsWith('cue')));
+ assert.deepEqual(shape,{cueKind:1,cueFields:31,cueType0:2,cueType1:1,cueBytes1:80001,cueType2:0,cueType3:3,cueType4:4,cuePartFields:15,cueRuns:2,cueRunType:2,cueRunFields:6});
+ assert.ok(Object.values(shape).every(Number.isSafeInteger));
+ assert.doesNotMatch(JSON.stringify(result.diagnostics),/PRIVATE|私|snippet|simpleText|formattedText|content/);
+ assert.deepEqual(module.sanitizeVideoDiagnostics(result.diagnostics),result.diagnostics);
+ assert.ok(JSON.stringify(result.diagnostics).length<1024);
+});
+test('cue shape sanitizer allows only explicit integer codes and bounds',()=>{
+ const maxima={cueKind:2,cueFields:31,cuePartFields:15,cueRuns:20001,cueRunType:4,cueRunFields:7,...Object.fromEntries(Array.from({length:5},(_,i)=>[`cueType${i}`,4])),...Object.fromEntries(Array.from({length:5},(_,i)=>[`cueBytes${i}`,80001]))};
+ assert.deepEqual(module.sanitizeVideoDiagnostics(maxima),maxima);
+ for(const invalid of [-1,0.5,NaN,Infinity,'PRIVATE',{},[]])assert.deepEqual(module.sanitizeVideoDiagnostics(Object.fromEntries(Object.keys(maxima).map(key=>[key,invalid]))),{});
+ assert.deepEqual(module.sanitizeVideoDiagnostics(Object.fromEntries(Object.entries(maxima).map(([key,max])=>[key,max+1]))),{});
+ assert.deepEqual(module.sanitizeVideoDiagnostics({cueKind:0,cueType5:1,cueBytes5:1,cueRaw:'PRIVATE',cueFieldNames:['snippet'],snippet:{content:'PRIVATE'}}),{});
+});
