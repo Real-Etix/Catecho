@@ -22,18 +22,23 @@ import json
 def bounded_get(url, **kwargs):
     session = requests.Session()
     session.trust_env = False
-    response = session.get(url, stream=True, **kwargs)
-    response.raise_for_status()
-    content = bytearray()
-    for chunk in response.iter_content(65536):
-        content.extend(chunk)
-        if len(content) > 1024 * 1024:
-            raise ValueError("Subtitle response exceeds limit")
-    response.close()
-    session.close()
-    class Response:
-        def json(self): return json.loads(content)
-    return Response()
+    response = None
+    try:
+        response = session.get(url, stream=True, **kwargs)
+        response.raise_for_status()
+        content = bytearray()
+        for chunk in response.iter_content(65536):
+            content.extend(chunk)
+            if len(content) > 1024 * 1024:
+                raise ValueError("Subtitle response exceeds limit")
+        class Response:
+            def json(self): return json.loads(content)
+        return Response()
+    finally:
+        if response is not None:
+            response.close()
+        session.close()
+
 
 
 from .models import TranscriptResult, TranscriptSegment
@@ -49,6 +54,10 @@ UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 )
+
+
+class InvalidPartError(ValueError):
+    """The explicitly requested video part does not exist."""
 
 
 class BilibiliSubtitleFetcher:
@@ -83,6 +92,8 @@ class BilibiliSubtitleFetcher:
         # 分 P 视频：data.pages[N-1] 对应第 N 集
         pages = data.get("data", {}).get("pages", [])
         if pages:
+            if p is not None and not 1 <= p <= len(pages):
+                raise InvalidPartError("Requested Bilibili part does not exist")
             if p is not None and 1 <= p <= len(pages):
                 cid = pages[p - 1].get("cid")
                 logger.info(f"分 P 视频: bvid={bvid} p={p} 共 {len(pages)} 集, 取第 {p} 集 cid={cid}")
@@ -92,6 +103,9 @@ class BilibiliSubtitleFetcher:
                 cid = pages[0].get("cid")
                 logger.info(f"非分 P 或 p 无效: bvid={bvid} 取第 1 集 cid={cid}")
                 return int(cid) if cid else None
+        # A missing explicit part must never silently select the first part.
+        if p is not None and p != 1:
+            raise InvalidPartError("Requested Bilibili part does not exist")
         # 单集视频
         cid = data.get("data", {}).get("cid")
         return int(cid) if cid else None

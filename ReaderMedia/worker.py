@@ -101,8 +101,13 @@ class Backend:
             if 'youtube.com' in url:
                 from vendor.youtube_subtitle import YouTubeSubtitleFetcher
                 return YouTubeSubtitleFetcher().fetch_subtitles(parse_qs(urlparse(url).query)['v'][0])
-            from vendor.bilibili_subtitle import BilibiliSubtitleFetcher
-            return BilibiliSubtitleFetcher().fetch_subtitles(url)
+            from vendor.bilibili_subtitle import BilibiliSubtitleFetcher, InvalidPartError
+            try:
+                return BilibiliSubtitleFetcher().fetch_subtitles(url)
+            except InvalidPartError:
+                raise MediaError('The requested Bilibili video part does not exist.', 'invalid_input') from None
+        except MediaError:
+            raise
         except Exception:return None
     def download(self,url):
         from yt_dlp import YoutubeDL

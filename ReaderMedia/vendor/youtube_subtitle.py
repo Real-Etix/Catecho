@@ -22,20 +22,23 @@ class YouTubeSubtitleFetcher:
             from youtube_transcript_api import YouTubeTranscriptApi
             import requests
             class BoundedSession(requests.Session):
-                def get(self, url, **kwargs):
-                    kwargs.setdefault("timeout", 15)
+                def request(self, method, url, **kwargs):
+                    # Both watch-page GET and Innertube POST share these limits.
+                    kwargs["timeout"] = 15
                     kwargs["stream"] = True
-                    response = super().get(url, **kwargs)
-                    content = bytearray()
-                    for chunk in response.iter_content(65536):
-                        content.extend(chunk)
-                        if len(content) > 8 * 1024 * 1024:
-                            response.close()
-                            raise ValueError("Caption transport response exceeds limit")
-                    response._content = bytes(content)
-                    response._content_consumed = True
-                    response.close()
-                    return response
+                    response = super().request(method, url, **kwargs)
+                    try:
+                        response.raise_for_status()
+                        content = bytearray()
+                        for chunk in response.iter_content(65536):
+                            content.extend(chunk)
+                            if len(content) > 8 * 1024 * 1024:
+                                raise ValueError("Caption transport response exceeds limit")
+                        response._content = bytes(content)
+                        response._content_consumed = True
+                        return response
+                    finally:
+                        response.close()
             session = BoundedSession()
             session.trust_env = False
             api = YouTubeTranscriptApi(http_client=session)
