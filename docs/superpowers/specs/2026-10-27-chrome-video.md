@@ -33,7 +33,7 @@ The extension service worker owns native port and video tab; a runtime port from
 
 ## Extraction
 
-YouTube: bind canonical ID to location and player data; require actual full duration <=7200. Pause owned video. Try player caption tracks with ordinary browser fetch; fall back to the site's Show transcript UI/data. Prefer full transcript renderer data (timestamped initialSegments); reject continuations/partial rendering rather than assuming current visible rows are complete. No arbitrary content scripts that execute source instructions. Caption URL fetches stay on allowlisted YouTube hosts; no export of signed URLs.
+YouTube: bind canonical ID to location and player data; require actual full duration <=7200. Pause owned video. Try player caption tracks with ordinary browser fetch; if a browser add-on has altered the exposed player object, a bounded same-origin fetch of the current watch page may recover its matching player response without exporting session data. Fall back to the site's Show transcript UI/data. Prefer full transcript renderer data (timestamped initialSegments); reject continuations/partial rendering rather than assuming current visible rows are complete. No arbitrary content scripts that execute source instructions. Caption URL fetches stay on allowlisted YouTube hosts; no export of signed URLs.
 
 Bilibili: bind BVID, selected p, CID and full selected-page duration using __INITIAL_STATE__/player data. Fetch ordinary player subtitle metadata in the page's browser session and allowlisted hdslb subtitle JSON; no token forgery or hidden cookie export. Missing/blocked captions produce specific error, preserving existing public Whisper fallback semantics.
 
@@ -42,3 +42,10 @@ Both: `ReaderTranscript` schema 1, original canonical sourceURL, truthful title/
 ## Verification
 
 Synthetic unit tests cover actual parsers, identity/part/duration, no captions, malformed/oversized/partial data; orchestration with injected Chrome APIs covers permissions, cancel, timeout, navigation, disconnect and owned-tab cleanup. Python tests cover framing, claim, cancellation, expiry, traversal/symlinks/hardlinks and response validation. Swift tests cover typed fallback routing, private job lifecycle, cancellation, timeout, source mismatch, missing setup and limits. Existing browser capture/media/native tests remain green. Live Chrome acceptance is separate evidence, starting with user link XSfmOH_xVSU and Bilibili BV1BM411G7TU. Do not claim live success from fixtures.
+
+## API references checked during implementation
+
+- [Chrome native messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging): framed JSON and persistent connectNative ports.
+- [Service worker lifecycle](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle): native port ownership keeps a worker active during a bounded job.
+- [Optional permissions](https://developer.chrome.com/docs/extensions/reference/api/permissions): request provider access from an explicit gesture; optional additions do not disable an existing extension on update.
+- [Extension resource navigation](https://developer.chrome.com/docs/extensions/reference/manifest/web-accessible-resources): avoid exposing the job page to arbitrary web origins; verify OS-initiated navigation separately.

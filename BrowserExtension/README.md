@@ -1,6 +1,6 @@
 # Read with Catecho — Chrome companion
 
-This companion sends a selected passage or the readable text of your current page to the native Catecho Reader panel. It captures only when you click its button, choose its context-menu action, or press its shortcut. It does not read cookies, monitor browsing, transcribe video, or bypass paywalls.
+This companion sends an explicitly selected passage or readable page text to Catecho. Version 0.2.0 also supports a Chrome caption fallback for YouTube/Bilibili links you submit inside Catecho. It keeps browser cookies in Chrome and does not monitor browsing, record browser audio, read video frames or bypass paywalls. See the [Chrome video setup and acceptance guide](../docs/reader/CHROME-VIDEO.md); current verification is recorded in [media status](../docs/reader/MEDIA-STATUS.md).
 
 ## Set up
 
@@ -21,7 +21,13 @@ Requires the Catecho build containing Context Reader, Chrome, Python 3, and a si
 
 If switching from a previously loaded source folder to the generated folder, remove the old extension entry and register the ID shown for the generated folder. Keep the generated folder at a stable path. Rerun the packaging command after changing browser assets, then reload the extension.
 
-The installer registers only that extension ID. It copies its host into `~/Library/Application Support/CatechoReader/native-host` and creates `com.catecho.reader.json` in Chrome's per-user `NativeMessagingHosts` directory. It does not enable an extension or change any other browser setting. Rerun it if the app, Python installation or extension ID changes.
+The installer registers only that extension ID and writes it into Catecho’s private `native-host/browser.json` for app-initiated video jobs. It copies its host into `~/Library/Application Support/CatechoReader/native-host` and creates `com.catecho.reader.json` in Chrome's per-user `NativeMessagingHosts` directory. It does not enable an extension or change any other browser setting. Rerun it if the app, Python installation or extension ID changes.
+
+## Video-link fallback
+
+After reloading the updated extension and rerunning its native-host installer, paste a video link in Catecho normally. If the public reader reports an access rejection, Catecho opens a temporary Chrome job. The first job for a provider asks you to enable access for that provider; later jobs run without an extension click. Only the submitted video is read. Denied access, missing captions and site verification are reported as errors. If Chrome asks you to sign in or verify, complete that yourself and retry.
+
+Job files are private and temporary, with a 180-second expiry. Cancel and Quit request browser cleanup; a tab you navigate away from the submitted video is left alone. This path returns captions, not audio recordings. The direct public media worker still tries local speech transcription when available.
 
 ## What happens to the content
 

@@ -70,3 +70,7 @@ PYTHON="$HOME/Library/Application Support/CatechoReader/MediaRuntime/venv/bin/py
 ```
 
 For manual media acceptance, try one short accessible video and one short local recording, switch English/Chinese output, follow a timestamp, cancel during preparation, and quit while preparing. These are new media flows; completing the earlier text/browser permission tests does not validate them automatically.
+
+## Chrome fallback for rejected video links
+
+The new Chrome-assisted path is described in [CHROME-VIDEO.md](CHROME-VIDEO.md), with build/live verification in [MEDIA-STATUS.md](MEDIA-STATUS.md). It keeps the paste-link workflow and uses available captions in your browser session. It requires the updated companion and native-host registration, plus optional provider access approved once in Chrome. Cookies remain in Chrome. Site verification and unavailable captions can still prevent a summary.
