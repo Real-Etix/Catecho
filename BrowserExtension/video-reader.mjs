@@ -60,6 +60,14 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
   };
   const fullTranscript = data => {
     diagnostics.stage='ui';diagnostics.reason='transcript_missing';diagnostics.lists=0;
+    const snippetText = snippet => {
+      if(typeof snippet==='string')return snippet;
+      if(!snippet || typeof snippet!=='object')return '';
+      if(typeof snippet.content==='string')return snippet.content;
+      if(typeof snippet.simpleText==='string')return snippet.simpleText;
+      if(typeof snippet.text==='string')return snippet.text;
+      return Array.isArray(snippet.runs)?snippet.runs.map(run=>run&&typeof run.text==='string'?run.text:'').join(''):'';
+    };
     const queue=[data],seen=new WeakSet(); let count=0;
     while(queue.length && count++<50000){
       const value=queue.pop(); if(!value || typeof value!=='object' || seen.has(value))continue;seen.add(value);
@@ -69,7 +77,7 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
         diagnostics.segments=Math.min(Array.isArray(list.initialSegments)?list.initialSegments.length:0,20001);
         if(list.continuations?.length || !Array.isArray(list.initialSegments) || !list.initialSegments.length || list.initialSegments.length>20000 || list.initialSegments.some(x=>!x.transcriptSegmentRenderer && !x.transcriptSegmentViewModel)) return null;
         diagnostics.reason='parsed';diagnostics.segments=list.initialSegments.length;
-        return list.initialSegments.map(x=>{const item=x.transcriptSegmentRenderer||x.transcriptSegmentViewModel;return {start:Number(item.startMs)/1000,end:Number(item.endMs)/1000,text:item.snippet?.content??(item.snippet?.runs||[]).map(r=>r.text||'').join('')};});
+        return list.initialSegments.map(x=>{const item=x.transcriptSegmentRenderer||x.transcriptSegmentViewModel;return {start:Number(item.startMs)/1000,end:Number(item.endMs)/1000,text:snippetText(item.snippet)};});
       }
       for(const child of Object.values(value))if(child&&typeof child==='object'){if(queue.length>=50000)return null;queue.push(child);}
     }

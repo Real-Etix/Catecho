@@ -19,6 +19,24 @@ test('full native transcript data accepted; any continuation or visible rows alo
  assert.equal((await parse(snapshot)).error,'chrome_no_captions');
  assert.equal((await parse({player:player(),visibleRows:['partial']})).error,'chrome_no_captions');
 });
+test('complete initialSegments extract only supported YouTube snippet text forms',async()=>{
+ const snippets=[
+  [{simpleText:'English captions'},'English captions'],
+  [{simpleText:'中文字幕'},'中文字幕'],
+  ['String snippet','String snippet'],
+  [{text:'Plain text wrapper'},'Plain text wrapper'],
+  [{content:'Legacy content'},'Legacy content'],
+  [{runs:[{text:'Legacy '},{text:'runs'}]},'Legacy runs']
+ ];
+ const initialSegments=snippets.map(([snippet],index)=>({transcriptSegmentRenderer:{startMs:String(index*1000),endMs:String((index+1)*1000),snippet}}));
+ const result=await parse({player:player(),transcriptData:{transcriptSegmentListRenderer:{initialSegments}}});
+ assert.equal(result.state,'success');
+ assert.deepEqual(result.transcript.segments.map(segment=>segment.text),snippets.map(([,text])=>text));
+});
+test('object-valued caption text is rejected without coercion',async()=>{
+ const result=await parse({player:player(),transcriptData:{transcriptSegmentListRenderer:{initialSegments:[{transcriptSegmentRenderer:{startMs:'0',endMs:'1000',snippet:{simpleText:{text:'must not stringify'}}}}]}}});
+ assert.equal(result.error,'chrome_no_captions');
+});
 test('no caption and excessive transcript bytes fail honestly',async()=>{
  assert.equal((await parse({player:player()})).error,'chrome_no_captions');
  assert.equal((await parse({player:player(),captionData:{events:[{tStartMs:0,dDurationMs:1000,segs:[{utf8:'中'.repeat(30000)}]}]}})).state,'error');
