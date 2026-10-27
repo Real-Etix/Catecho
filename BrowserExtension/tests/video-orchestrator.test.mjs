@@ -65,3 +65,17 @@ test('new video pending navigation waits for its source document before extracti
  f.tabs.set(9,{id:9,url:sourceURL});await j.done;assert.ok(f.calls.some(x=>x.operation==='complete'));
 });
 test('localized Bilibili job permissions accept selected part URL',()=>assert.equal(mod.providerOrigins('https://www.bilibili.com/zh-Hant/video/BV1BM411G7TU?p=2')[0],'https://www.bilibili.com/*'));
+test('reader diagnostics are sanitized for final error page only and never native messages',async()=>{
+ const f=fake({read:{state:'error',error:'chrome_no_captions',diagnostics:{stage:'caption',reason:'parse_error',captionStatus:200,captionBytes:0,text:'PRIVATE',sourceURL:'https://secret.invalid/'}}});
+ await (await job(f)).done;
+ const error=f.calls.find(x=>x[0]==='page'&&x[1].state==='error')[1];
+ assert.deepEqual(error.diagnostics,{stage:'caption',reason:'parse_error',captionStatus:200,captionBytes:0});
+ assert.equal(f.calls.some(x=>x.operation&&Object.hasOwn(x,'diagnostics')),false);
+ assert.equal(f.tabs.has(9),false);
+});
+test('pending reader diagnostics survive deadline for final error details',async()=>{
+ const f=fake({read:{state:'pending',reason:'preparing',diagnostics:{stage:'metadata',reason:'metadata_missing',metadata:0}}}),original=f.native.postMessage;
+ f.native.postMessage=message=>{if(message.operation==='claim'){f.calls.push(message);queueMicrotask(()=>f.native.onMessage.emit({ok:true,operation:'claim',request:{jobID:id,sourceURL,expiresAt:Date.now()/1000+0.02}}));}else original(message);};
+ await (await job(f)).done;
+ assert.equal(f.calls.find(x=>x[0]==='page'&&x[1].state==='error')[1].diagnostics.reason,'metadata_missing');
+});

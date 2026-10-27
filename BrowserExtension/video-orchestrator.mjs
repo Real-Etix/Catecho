@@ -1,4 +1,4 @@
-import {readVideoPage, stopVideoRead} from './video-reader.mjs';
+import {readVideoPage, stopVideoRead, sanitizeVideoDiagnostics} from './video-reader.mjs';
 const codes=new Set(['chrome_permission','chrome_verification','chrome_no_captions','chrome_navigation','chrome_timeout','chrome_failed']);
 const code=value=>codes.has(value)?value:'chrome_failed';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -109,6 +109,7 @@ export class VideoJob {
         try{result=(await this.interruptible(this.api.scripting.executeScript({target:{tabId:this.tabID},world:'MAIN',func:readVideoPage,args:[{sourceURL:this.sourceURL,token:this.jobID}]})))[0]?.result;}
         catch{this.check();await this.wait(this.pollMS);continue;}
         this.check();
+        if(result?.diagnostics)this.diagnostics=sanitizeVideoDiagnostics(result.diagnostics);
         if(result?.state==='success'){
           await this.request('complete',{transcript:result.transcript,duration:result.duration});success=true;this.emit({state:'success'});break;
         }
@@ -117,7 +118,7 @@ export class VideoJob {
       }
     }catch(error){
       if(error.message!=='cancelled'){
-        const errorCode=code(error.message);this.emit({state:'error',error:errorCode,sourceURL:this.sourceURL});
+        const errorCode=code(error.message);this.emit({state:'error',error:errorCode,sourceURL:this.sourceURL,diagnostics:this.diagnostics});
         if(this.claimed&&this.connected)try{await this.request('fail',{error:errorCode});}catch{}
       }
     }finally{

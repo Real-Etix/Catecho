@@ -49,7 +49,7 @@ test('YouTube watch-page recovery runs once across repeated polls without player
   delete globalThis.__catechoVideoReads;
   globalThis.fetch=async url=>{calls.push(url);return new Response('<html>No player metadata yet</html>');};
   const isolatedReader=Function(`return (${module.readVideoPage.toString()})`)();
-  for(let poll=0;poll<3;poll++)assert.deepEqual(await isolatedReader({sourceURL:yt,token:'missing-metadata-fixture'}),{state:'pending',reason:'preparing'});
+  for(let poll=0;poll<3;poll++)assert.equal((await isolatedReader({sourceURL:yt,token:'missing-metadata-fixture'})).reason,'preparing');
   assert.deepEqual(calls,[yt]);
  }finally{for(const [key,value]of Object.entries(saved)){if(value===undefined)delete globalThis[key];else globalThis[key]=value;}}
 });
@@ -65,7 +65,7 @@ test('matching recovered YouTube metadata survives until complete UI transcript 
    globalThis.fetch=async url=>{calls.push(url);return new Response(`var ytInitialPlayerResponse = ${JSON.stringify(player())};`);};
    const isolatedReader=Function(`return (${module.readVideoPage.toString()})`)();
    const request={sourceURL:yt,token:'recovered-metadata-fixture'};
-   assert.deepEqual(await isolatedReader(request),{state:'pending',reason:'preparing'});
+   assert.equal((await isolatedReader(request)).reason,'preparing');
    transcriptData={transcriptSegmentListRenderer:{initialSegments:[{transcriptSegmentRenderer:{startMs:'1000',endMs:'3000',snippet:{runs:[{text:'延迟完整字幕'}]}}}]}};
    const result=await isolatedReader(request);
    assert.equal(result.state,'success');
@@ -90,9 +90,9 @@ test('wrong-ID YouTube watch recovery is never reused for a later UI transcript'
   globalThis.fetch=async url=>{calls.push(url);return new Response(`var ytInitialPlayerResponse = ${JSON.stringify(player({videoDetails:{videoId:'aaaaaaaaaaa',lengthSeconds:'4712',title:'Wrong video'}}))};`);};
   const isolatedReader=Function(`return (${module.readVideoPage.toString()})`)();
   const request={sourceURL:yt,token:'wrong-recovered-metadata-fixture'};
-  assert.deepEqual(await isolatedReader(request),{state:'pending',reason:'preparing'});
+  assert.equal((await isolatedReader(request)).reason,'preparing');
   transcriptData={transcriptSegmentListRenderer:{initialSegments:[{transcriptSegmentRenderer:{startMs:'1000',endMs:'3000',snippet:{runs:[{text:'不能误用的字幕'}]}}}]}};
-  assert.deepEqual(await isolatedReader(request),{state:'pending',reason:'preparing'});
+  assert.equal((await isolatedReader(request)).reason,'preparing');
   assert.deepEqual(calls,[yt]);
  }finally{for(const [key,value]of Object.entries(saved)){if(value===undefined)delete globalThis[key];else globalThis[key]=value;}}
 });
@@ -126,4 +126,71 @@ test('localized Bilibili multipart preserves canonical provenance through locale
  const snapshot={locationURL:'https://www.bilibili.com/video/BV1BM411G7TU?p=2',initialState:{p:2,videoData:{bvid:'BV1BM411G7TU',title:'繁體分集',pages:[{page:2,cid:22,duration:600}]}},subtitleMetadata:{bvid:'BV1BM411G7TU',cid:22},captionData:{body:[{from:1,to:2,content:'繁體字幕'}]}};
  const result=await parse(snapshot,source);assert.equal(result.state,'success');assert.equal(result.transcript.sourceURL,source);
  snapshot.locationURL='https://www.bilibili.com/zh-Hant/video/BV1BM411G7TU?p=1';assert.equal((await parse(snapshot,source)).error,'chrome_navigation');
+});
+test('description expansion happens once before the delayed transcript trigger appears',async()=>{
+ const saved=Object.fromEntries(['location','document','ytInitialPlayerResponse','fetch','__catechoVideoReads'].map(key=>[key,globalThis[key]]));
+ let expanded=0,clicked=0,poll=0;
+ const transcriptData={transcriptSegmentListRenderer:{initialSegments:[{transcriptSegmentRenderer:{startMs:'1000',endMs:'3000',snippet:{runs:[{text:'完整字幕'}]}}}]}};
+ try{
+  globalThis.location={href:yt};globalThis.ytInitialPlayerResponse=player();delete globalThis.__catechoVideoReads;
+  const expand={click(){expanded++;}},trigger={click(){clicked++;}};
+  globalThis.document={
+   querySelector:selector=>selector==='ytd-watch-metadata ytd-text-inline-expander#description-inline-expander'?{querySelector:selector=>selector==='tp-yt-paper-button#expand, button#expand'?expand:null}:selector==='ytd-video-description-transcript-section-renderer button'&&expanded&&poll>=1?trigger:null,
+   querySelectorAll:selector=>selector==='ytd-transcript-renderer'&&clicked&&poll>=2?[{data:transcriptData}]:[]
+  };
+  globalThis.fetch=async()=>new Response('<html>No recovered metadata</html>');
+  const read=Function(`return (${module.readVideoPage.toString()})`)(),request={sourceURL:yt,token:'description-fixture'};
+  assert.equal((await read(request)).state,'pending');assert.equal(expanded,1);assert.equal(clicked,0);
+  poll++;assert.equal((await read(request)).state,'pending');assert.equal(clicked,1);
+  poll++;assert.equal((await read(request)).state,'success');assert.equal(expanded,1);assert.equal(clicked,1);
+ }finally{for(const [key,value]of Object.entries(saved)){if(value===undefined)delete globalThis[key];else globalThis[key]=value;}}
+});
+test('reader errors expose bounded stage evidence without source data',async()=>{
+ const result=await parse({player:player({captions:{playerCaptionsTracklistRenderer:{captionTracks:[{baseUrl:'https://www.youtube.com/api/timedtext?token=PRIVATE',languageCode:'secret-language'}]}}}),captionData:'{private malformed content'});
+ assert.equal(result.diagnostics.metadata,1);assert.equal(result.diagnostics.duration,1);assert.equal(result.diagnostics.tracks,1);
+ assert.equal(result.diagnostics.captionBytes,26);assert.equal(result.diagnostics.reason,'transcript_missing');
+ assert.equal(JSON.stringify(result.diagnostics).includes('private'),false);assert.ok(JSON.stringify(result.diagnostics).length<512);
+ const partial=await parse({player:player(),transcriptData:{transcriptSegmentListRenderer:{initialSegments:[],continuations:[{}]}}});
+ assert.equal(partial.diagnostics.lists,1);assert.equal(partial.diagnostics.reason,'transcript_partial');
+ const invalid=await parse({player:player(),captionData:{events:[{tStartMs:4712000,dDurationMs:1000,segs:[{utf8:'secret'}]}]}});
+ assert.equal(invalid.diagnostics.reason,'bounds_invalid');assert.equal(invalid.diagnostics.segments,1);
+});
+test('diagnostic sanitizer drops source fields, invalid codes and unbounded numbers',()=>{
+ assert.equal(typeof module.sanitizeVideoDiagnostics,'function');
+ const sanitized=module.sanitizeVideoDiagnostics({stage:'caption',reason:'parse_error',captionStatus:403,captionBytes:999999999,tracks:999999999,metadata:1,duration:Infinity,expanded:2,trigger:-1,lists:'200',segments:1,sourceURL:yt,text:'<img secret>',cookie:'private'});
+ assert.deepEqual(sanitized,{stage:'caption',reason:'parse_error',captionStatus:403,captionBytes:1048577,tracks:20001,metadata:1,expanded:2,segments:1});
+ assert.deepEqual(module.sanitizeVideoDiagnostics({stage:yt,reason:'<img>',captionStatus:999,watchBytes:NaN}),{});
+ assert.ok(JSON.stringify(sanitized).length<512);
+});
+test('browser-mode synthetic failure distinguishes HTTP caption failure from malformed caption parsing and cleanup deletes evidence',async()=>{
+ const saved=Object.fromEntries(['location','document','ytInitialPlayerResponse','fetch','__catechoVideoReads'].map(key=>[key,globalThis[key]]));
+ try{
+  for(const [status,body,captionParse]of [[403,'private denied','unavailable'],[200,'{private malformed','parse_error'],[200,'','empty']]){
+   globalThis.location={href:yt};globalThis.document={querySelector:()=>null,querySelectorAll:()=>[]};delete globalThis.__catechoVideoReads;
+   globalThis.ytInitialPlayerResponse=player({captions:{playerCaptionsTracklistRenderer:{captionTracks:[{baseUrl:'https://www.youtube.com/api/timedtext?token=PRIVATE'}]}}});
+   globalThis.fetch=async()=>new Response(body,{status});
+   const read=Function(`return (${module.readVideoPage.toString()})`)(),request={sourceURL:yt,token:'evidence-fixture'};
+   assert.equal((await read(request)).state,'pending');globalThis.__catechoVideoReads.get(request.token).started-=15001;
+   const result=await read(request);
+   assert.equal(result.state,'error');assert.equal(result.diagnostics.captionStatus,status);assert.equal(result.diagnostics.captionParse,captionParse);
+   assert.equal(result.diagnostics.captionBytes,status===403?0:new TextEncoder().encode(body).length);
+   assert.doesNotMatch(JSON.stringify(result.diagnostics),/PRIVATE|private|youtube/);
+   module.stopVideoRead(request.token,yt);assert.equal(globalThis.__catechoVideoReads.has(request.token),false);
+  }
+ }finally{for(const [key,value]of Object.entries(saved)){if(value===undefined)delete globalThis[key];else globalThis[key]=value;}}
+});
+test('description expansion ignores arbitrary page more buttons',async()=>{
+ const saved=Object.fromEntries(['location','document','ytInitialPlayerResponse','fetch','__catechoVideoReads'].map(key=>[key,globalThis[key]]));let clicked=0;
+ try{
+  globalThis.location={href:yt};globalThis.ytInitialPlayerResponse=player();delete globalThis.__catechoVideoReads;
+  globalThis.document={querySelector:()=>null,querySelectorAll:selector=>selector==='button, ytd-menu-service-item-renderer'?[{textContent:'...more',click(){clicked++;}}]:[]};
+  globalThis.fetch=async()=>new Response('No metadata');
+  const read=Function(`return (${module.readVideoPage.toString()})`)();await read({sourceURL:yt,token:'unrelated-button-fixture'});assert.equal(clicked,0);
+ }finally{for(const [key,value]of Object.entries(saved)){if(value===undefined)delete globalThis[key];else globalThis[key]=value;}}
+});
+test('malformed caption structures never report successful parsing',async()=>{
+ const result=await parse({player:player(),captionData:{events:{private:'malformed'}}});
+ assert.equal(result.diagnostics.captionParse,'parse_error');
+ const bounded=module.sanitizeVideoDiagnostics(Object.fromEntries(['watchStatus','watchBytes','captionStatus','captionBytes','tracks','metadata','duration','expanded','trigger','lists','segments'].map(key=>[key,key.endsWith('Status')?599:Number.MAX_SAFE_INTEGER])));
+ assert.equal(Object.keys(bounded).length,11);assert.ok(JSON.stringify(bounded).length<512);
 });

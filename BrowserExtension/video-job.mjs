@@ -1,6 +1,9 @@
+import {sanitizeVideoDiagnostics} from './video-reader.mjs';
 export function mountVideoJobPage(api,doc) {
   const status=doc.querySelector('#status'),source=doc.querySelector('#source');
   const enable=doc.querySelector('#enable'),cancel=doc.querySelector('#cancel');
+  const details=doc.querySelector('#details'),diagnostics=doc.querySelector('#diagnostics');
+  details.hidden=true;
   const errors={
     chrome_permission:'Site access was not enabled. Start a new read in Catecho when you are ready.',
     chrome_verification:'Chrome needs sign-in or human verification. Open the video in Chrome, complete verification, then retry in Catecho.',
@@ -26,6 +29,9 @@ export function mountVideoJobPage(api,doc) {
       status.textContent=message.reason==='chrome_verification'?'Complete sign-in or human verification in the video tab. Catecho is waiting.':'Preparing the video and looking for a complete caption transcript…';
     }else if(message.state==='error'){
       finished=true;enable.hidden=true;cancel.disabled=true;status.textContent=errors[message.error]||errors.chrome_failed;
+      const fields=Object.entries(sanitizeVideoDiagnostics(message.diagnostics));
+      diagnostics.textContent=fields.map(([key,value])=>`${key}: ${value}`).join('\n');
+      details.hidden=!fields.length;
     }else if(message.state==='success'){
       finished=true;enable.hidden=true;cancel.disabled=true;status.textContent='Transcript sent to Catecho.';
     }else if(message.state==='closed'){
