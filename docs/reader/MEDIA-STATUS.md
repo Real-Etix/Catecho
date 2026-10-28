@@ -2,6 +2,16 @@
 
 Base `bb5bd74` · branch `feat/reader-media` · started 2026-10-27 (Asia/Shanghai).
 
+## Follow-up: Bilibili English URL — 2026-10-29
+
+Base `4e55217`; user sample `https://www.bilibili.com/en/video/BV1Qcpq62Eak/?spm_id_from=333.337.search-card.all.click`. The production Swift validator rejected `/en/video/` before any extraction. Chrome played the English route, while the same video's unlocalized route returned HTTP 412. The correction accepts the known English locale across Swift, worker, native-host and companion validators; preserves the submitted locale/part in provenance and timestamp links; and allows matching locale redirects during extraction, cancellation and owned-tab cleanup. The existing public audio page helper and all access/size/duration limits remain unchanged.
+
+Regression evidence: new Swift input/seek tests, worker routing tests, native-host source validation and three Chrome locale/cancellation/orchestration tests failed before implementation. Final **84 JavaScript, 38 media-worker and 25 browser-host tests passed**, as did native media/browser-video harnesses, two packaging checks, preview build and strict/deep signature verification. Self-review checked all locale handling boundaries and source/package equality. The existing native-host registration was updated with the same extension ID/app path, and the companion reloaded without adding permissions.
+
+Live results are distinct: the repaired English link reached valid metadata/duration in Chrome, but its subtitle API returned HTTP 200 with **zero tracks and zero segments** (`transcript_missing`). This establishes no available captions in the tested browser session, not that the video can never have captions. A separate normal **Context Reader → Video link** submission of the exact tracked English URL successfully downloaded public audio, transcribed locally, and displayed a Chinese Codex TLDR with source passages and timestamp links. Provenance correctly reads **local transcription**; speech recognition can contain errors. No real transcript or summary content was persisted in Git or agent notes.
+
+The rebuilt `dist/chrome-preview/Catecho.app` is open with the successful summary. Owned diagnostic tabs were closed and the original New Tab preserved; no unrelated browser settings were changed. Current app-only archive `Catecho-Chrome-Reader.zip` SHA-256: `ff5f2b2c912dda0c3f7a972166cc7f03557b62e49aa74fa204b0d779401b539d`; integrity passed. This supersedes earlier archive hashes below. Work remains on the local feature branch, with no push, merge or Applications replacement.
+
 ## Follow-up: YouTube chapter headings — 2026-10-28
 
 The user reported the Chrome caption error for `https://www.youtube.com/watch?v=ddCt_T7MNOA`. The existing job diagnostics showed `transcript_partial`, one caption track, valid metadata/duration and 608 structured entries. A fresh numeric-only probe confirmed **600 spoken-caption entries plus eight `transcriptSectionHeaderRenderer` chapter headings**, with **zero continuation pages and zero unknown entries**. The parser incorrectly classified recognized chapter metadata as evidence of an incomplete transcript. This is a compatibility bug, not evidence that the video lacks captions.

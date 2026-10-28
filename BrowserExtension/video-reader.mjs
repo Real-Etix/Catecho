@@ -11,7 +11,7 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
     const url = new URL(value);
     if (url.protocol !== 'https:') throw Error('chrome_navigation');
     if (url.hostname === 'www.youtube.com' && url.pathname === '/watch' && /^[\w-]{11}$/.test(url.searchParams.get('v') || '')) return {provider:'youtube', id:url.searchParams.get('v'), part:1};
-    const match = url.pathname.match(/^\/(?:zh-Hant\/)?video\/(BV[0-9A-Za-z]{10})\/?$/);
+    const match = url.pathname.match(/^\/(?:(?:zh-Hant|en)\/)?video\/(BV[0-9A-Za-z]{10})\/?$/);
     if (url.hostname === 'www.bilibili.com' && match && /^[1-9]\d*$/.test(url.searchParams.get('p') || '1')) return {provider:'bilibili', id:match[1], part:Number(url.searchParams.get('p') || 1)};
     throw Error('chrome_navigation');
   };
@@ -282,7 +282,7 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
 export function stopVideoRead(token, sourceURL) {
   if(sourceURL){
     try{const actual=new URL(location.href),expected=new URL(sourceURL);
-      if(actual.origin!==expected.origin || actual.pathname.replace(/^\/zh-Hant\/video\//,'/video/').replace(/\/$/,'')!==expected.pathname.replace(/^\/zh-Hant\/video\//,'/video/').replace(/\/$/,'') || (actual.hostname==='www.youtube.com'?actual.searchParams.get('v')!==expected.searchParams.get('v'):(actual.searchParams.get('p')||'1')!==(expected.searchParams.get('p')||'1')))return;
+      if(actual.origin!==expected.origin || actual.pathname.replace(/^\/(?:zh-Hant|en)\/video\//,'/video/').replace(/\/$/,'')!==expected.pathname.replace(/^\/(?:zh-Hant|en)\/video\//,'/video/').replace(/\/$/,'') || (actual.hostname==='www.youtube.com'?actual.searchParams.get('v')!==expected.searchParams.get('v'):(actual.searchParams.get('p')||'1')!==(expected.searchParams.get('p')||'1')))return;
     }catch{return;}
   }
   const jobs=globalThis.__catechoVideoReads;

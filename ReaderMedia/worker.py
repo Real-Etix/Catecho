@@ -20,7 +20,7 @@ def canonical_url(value):
         if not re.fullmatch(r'[A-Za-z0-9_-]{11}',vid): raise MediaError('Use a canonical YouTube video link.')
         return 'https://www.youtube.com/watch?v='+vid
     if host in ('bilibili.com','www.bilibili.com'):
-        m=re.fullmatch(r'/(zh-Hant/)?video/(BV[A-Za-z0-9]{10}|av[0-9]+)/?',p.path)
+        m=re.fullmatch(r'/((?:zh-Hant|en)/)?video/(BV[A-Za-z0-9]{10}|av[0-9]+)/?',p.path)
         # BV identity is required by the reused public subtitle endpoint.
         if not m or not m[2].startswith('BV'):raise MediaError('Use a canonical Bilibili BV video link.')
         page=parse_qs(p.query).get('p',['1'])[0]
@@ -139,7 +139,7 @@ class Backend:
                     raise MediaError(str(error), error.code) from None
             # yt-dlp's Bilibili extractor does not match the localized URL form.
             # Preserve the user's public source URL; only adapt the extractor input.
-            download_url=url.replace('https://www.bilibili.com/zh-Hant/video/', 'https://www.bilibili.com/video/')
+            download_url=re.sub(r'^https://www\.bilibili\.com/(?:zh-Hant|en)/video/', 'https://www.bilibili.com/video/', url)
             info=ydl.process_ie_result(public_info,download=True) if public_info else ydl.extract_info(download_url,download=True)
             if not info or info.get('_type') in ('playlist','multi_video'):raise MediaError('Use a single public video or a local file.')
             path=Path(ydl.prepare_filename(info));check_file(path)

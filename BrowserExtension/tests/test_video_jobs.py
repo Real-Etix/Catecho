@@ -51,6 +51,14 @@ class VideoTests(unittest.TestCase):
         self.assertEqual((self.directory/'response.json').stat().st_mode & 0o777, 0o600)
         self.assertTrue(self.message(session,'closed')['ok'])
         self.assertEqual(json.loads((self.directory/'closed.json').read_text()), {'ok':True})
+    def test_english_bilibili_claim_and_source_validation(self):
+        source = 'https://www.bilibili.com/en/video/BV1xx411c7mD?p=2'
+        self.request['sourceURL'] = source
+        self.write('request.json', self.request)
+        session = self.session()
+        self.assertTrue(self.message(session, 'claim')['ok'])
+        self.assertFalse(self.message(session, 'complete', transcript=self.transcript(sourceURL=source.replace('?p=2','')), duration=5)['ok'])
+        self.assertTrue(self.message(session, 'complete', transcript=self.transcript(sourceURL=source), duration=5)['ok'])
     def test_unclaimed_duplicate_other_connection_and_traversal(self):
         first, second = self.session(), self.session()
         self.assertFalse(self.message(first,'status')['ok'])

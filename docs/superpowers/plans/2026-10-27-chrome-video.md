@@ -53,3 +53,13 @@ Base `87712b0`; user sample `ddCt_T7MNOA`. Numeric-only live evidence confirms 6
 - [x] Test exact link through production Chrome capture/Codex and normal native Video link flow; record actual outcomes, clean owned diagnostics, update status and local commits.
 
 Completed 2026-10-29: `93afd3e` recognizes chapter headings and corrects the native error wording; `9abffc9` permits one second of rounding only for excluded chapter ends. Both scoped reviews passed. Final regression evidence: 59 reader / 81 aggregate JavaScript, native browser-video harness and two packaging checks. Exact-link production capture accepted 65,559 UTF-8 bytes in 138 timestamped passages; real Codex TLDR/citation validation and a separate native Video link submission passed. The preview was rebuilt/signed/reopened, archive checked and owned diagnostic tabs closed. Full evidence and current archive hash are in `docs/reader/MEDIA-STATUS.md`.
+
+### Follow-up: Bilibili English URL — 2026-10-29
+
+Base `4e55217`; user sample `BV1Qcpq62Eak` uses `/en/video/`. Production input validation rejected the exact link before network access. Chrome played the English route; the same video's unlocalized route returned HTTP 412. Preserve the locale through the existing pipeline rather than rewriting the source to the blocked route.
+
+- [x] Reproduce validation failure; add failing synthetic tests for input canonicalization, worker/downloader routing, native-host source validation, Chrome locale redirects and owned cancellation/cleanup.
+- [x] Add only the known `en` locale to existing validators; preserve provenance, parts, limits and permission scope. Verify 84 JavaScript tests, 38 media-worker tests, 25 browser-host tests, native media/browser-video harnesses and two packaging checks.
+- [x] Rebuild/sign preview, update the existing native host and reload companion; test exact link live, record remaining provider limitations, clean owned tabs and commit local changes.
+
+Exact-link acceptance: Chrome metadata/subtitle request succeeded but returned zero caption tracks in the tested session. The separate normal native paste-link flow completed through public audio/local ASR and displayed a Chinese Codex TLDR with timestamped sources. Preview build/signature, package equality and ZIP integrity passed. Reader left open with the successful result; owned Chrome tabs closed. Evidence and current archive hash are recorded in `docs/reader/MEDIA-STATUS.md`.

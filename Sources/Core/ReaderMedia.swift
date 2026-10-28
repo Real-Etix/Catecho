@@ -40,10 +40,10 @@ struct ReaderMediaRequest: Codable, Sendable {
             guard let video, matches(video, "^[A-Za-z0-9_-]{11}$") else { throw invalid }
             canonical = "https://www.youtube.com/watch?v=" + video
         } else if ["bilibili.com", "www.bilibili.com", "m.bilibili.com"].contains(host) {
-            let localized = parts.count == 3 && parts[0] == "zh-Hant"
+            let localized = parts.count == 3 && ["zh-Hant", "en"].contains(parts[0])
             let videoParts = localized ? Array(parts.dropFirst()) : parts
             guard videoParts.count == 2, videoParts[0] == "video", matches(videoParts[1], "^BV[A-Za-z0-9]{10}$") else { throw invalid }
-            canonical = "https://www.bilibili.com/" + (localized ? "zh-Hant/" : "") + "video/" + videoParts[1]
+            canonical = "https://www.bilibili.com/" + (localized ? parts[0] + "/" : "") + "video/" + videoParts[1]
             let page = query.filter { $0.name == "p" }
             if !page.isEmpty {
                 guard page.count == 1, let raw = page[0].value, let part = Int(raw), part > 0, part <= 10_000 else { throw invalid }

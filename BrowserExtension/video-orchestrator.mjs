@@ -5,7 +5,7 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export function providerOrigins(sourceURL) {
   const url=new URL(sourceURL);
   if(url.protocol==='https:' && url.hostname==='www.youtube.com' && url.pathname==='/watch' && /^[\w-]{11}$/.test(url.searchParams.get('v')||''))return ['https://www.youtube.com/*'];
-  if(url.protocol==='https:' && url.hostname==='www.bilibili.com' && /^\/(?:zh-Hant\/)?video\/BV[0-9A-Za-z]{10}\/?$/.test(url.pathname))return ['https://www.bilibili.com/*','https://api.bilibili.com/*','https://*.hdslb.com/*'];
+  if(url.protocol==='https:' && url.hostname==='www.bilibili.com' && /^\/(?:(?:zh-Hant|en)\/)?video\/BV[0-9A-Za-z]{10}\/?$/.test(url.pathname))return ['https://www.bilibili.com/*','https://api.bilibili.com/*','https://*.hdslb.com/*'];
   throw Error('chrome_navigation');
 }
 export function isJobPage(api,sender,jobID) {
@@ -14,7 +14,7 @@ export function isJobPage(api,sender,jobID) {
 function sameVideo(a,b){
   try{
     const x=new URL(a),y=new URL(b);
-    return x.protocol===y.protocol&&x.hostname===y.hostname&&x.pathname.replace(/^\/zh-Hant\/video\//,'/video/').replace(/\/$/,'')===y.pathname.replace(/^\/zh-Hant\/video\//,'/video/').replace(/\/$/,'') && (x.hostname==='www.youtube.com'?x.searchParams.get('v')===y.searchParams.get('v'):(x.searchParams.get('p')||'1')===(y.searchParams.get('p')||'1'));
+    return x.protocol===y.protocol&&x.hostname===y.hostname&&x.pathname.replace(/^\/(?:zh-Hant|en)\/video\//,'/video/').replace(/\/$/,'')===y.pathname.replace(/^\/(?:zh-Hant|en)\/video\//,'/video/').replace(/\/$/,'') && (x.hostname==='www.youtube.com'?x.searchParams.get('v')===y.searchParams.get('v'):(x.searchParams.get('p')||'1')===(y.searchParams.get('p')||'1'));
   }catch{return false;}
 }
 

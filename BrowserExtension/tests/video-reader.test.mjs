@@ -398,6 +398,30 @@ test('localized Bilibili multipart preserves canonical provenance through locale
  const result=await parse(snapshot,source);assert.equal(result.state,'success');assert.equal(result.transcript.sourceURL,source);
  snapshot.locationURL='https://www.bilibili.com/zh-Hant/video/BV1BM411G7TU?p=1';assert.equal((await parse(snapshot,source)).error,'chrome_navigation');
 });
+test('English Bilibili locale redirects retain source and reject different identity or part',async()=>{
+ const source='https://www.bilibili.com/en/video/BV1BM411G7TU?p=2';
+ const snapshot={initialState:{p:2,videoData:{bvid:'BV1BM411G7TU',title:'Synthetic English page',pages:[{page:2,cid:22,duration:600}]}},subtitleMetadata:{bvid:'BV1BM411G7TU',cid:22},captionData:{body:[{from:1,to:2,content:'合成字幕'}]}};
+ for(const prefix of ['', 'en/', 'zh-Hant/']){
+  snapshot.locationURL=`https://www.bilibili.com/${prefix}video/BV1BM411G7TU?p=2`;
+  const result=await parse(snapshot,source);assert.equal(result.state,'success');assert.equal(result.transcript.sourceURL,source);
+ }
+ for(const path of ['en/video/BV1BM411G7TU?p=1','en/video/BV0000000000?p=2']){
+  snapshot.locationURL='https://www.bilibili.com/'+path;assert.equal((await parse(snapshot,source)).error,'chrome_navigation');
+ }
+ snapshot.locationURL='https://www.bilibili.com/arbitrary/video/BV1BM411G7TU?p=2';
+ assert.equal((await parse(snapshot,source)).state,'error');
+});
+test('English Bilibili read cancellation follows matching locale redirect only',()=>{
+ const savedLocation=globalThis.location,savedJobs=globalThis.__catechoVideoReads;
+ const controller=new AbortController();globalThis.__catechoVideoReads=new Map([['english', {controller}]]);
+ try{
+  globalThis.location={href:'https://www.bilibili.com/video/BV1BM411G7TU?p=1'};
+  module.stopVideoRead('english','https://www.bilibili.com/en/video/BV1BM411G7TU?p=2');assert.equal(controller.signal.aborted,false);
+  globalThis.location.href='https://www.bilibili.com/video/BV1BM411G7TU?p=2';
+  module.stopVideoRead('english','https://www.bilibili.com/en/video/BV1BM411G7TU?p=2');assert.equal(controller.signal.aborted,true);
+  assert.equal(globalThis.__catechoVideoReads.has('english'),false);
+ }finally{globalThis.location=savedLocation;globalThis.__catechoVideoReads=savedJobs;}
+});
 test('description expansion happens once before the delayed transcript trigger appears',async()=>{
  const saved=Object.fromEntries(['location','document','ytInitialPlayerResponse','fetch','__catechoVideoReads'].map(key=>[key,globalThis[key]]));
  let expanded=0,clicked=0,poll=0;

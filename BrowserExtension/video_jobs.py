@@ -57,7 +57,7 @@ def _file(fd, name, limit):
 def _canonical(source):
     # Only the canonical forms emitted by ReaderMediaRequest cross this boundary.
     return isinstance(source, str) and (re.fullmatch(r'https://www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11}', source)
-        or re.fullmatch(r'https://www\.bilibili\.com/(?:zh-Hant/)?video/BV[A-Za-z0-9]{10}(?:\?p=(?:[2-9]|[1-9][0-9]{1,3}|10000))?', source))
+        or re.fullmatch(r'https://www\.bilibili\.com/(?:(?:zh-Hant|en)/)?video/BV[A-Za-z0-9]{10}(?:\?p=(?:[2-9]|[1-9][0-9]{1,3}|10000))?', source))
 
 
 class VideoJobSession:

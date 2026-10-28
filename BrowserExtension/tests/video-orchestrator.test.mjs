@@ -65,6 +65,18 @@ test('new video pending navigation waits for its source document before extracti
  f.tabs.set(9,{id:9,url:sourceURL});await j.done;assert.ok(f.calls.some(x=>x.operation==='complete'));
 });
 test('localized Bilibili job permissions accept selected part URL',()=>assert.equal(mod.providerOrigins('https://www.bilibili.com/zh-Hant/video/BV1BM411G7TU?p=2')[0],'https://www.bilibili.com/*'));
+test('English Bilibili job reads and cleans its owned locale-redirected tab',async()=>{
+ const english='https://www.bilibili.com/en/video/BV1BM411G7TU?p=2';
+ assert.equal(mod.providerOrigins(english)[0],'https://www.bilibili.com/*');
+ const f=fake({create:async()=>({id:9,url:'https://www.bilibili.com/zh-Hant/video/BV1BM411G7TU?p=2'}),read:{state:'success',duration:60,transcript:{sourceURL:english}}});
+ const original=f.native.postMessage;
+ f.native.postMessage=message=>{
+  if(message.operation==='claim'){f.calls.push(message);queueMicrotask(()=>f.native.onMessage.emit({ok:true,operation:'claim',request:{jobID:id,sourceURL:english,expiresAt:Date.now()/1000+180}}));}
+  else original(message);
+ };
+ await (await job(f)).done;assert.ok(f.calls.some(x=>x.operation==='complete'));
+ assert.equal(f.tabs.has(9),false);assert.equal(f.tabs.has(8),false);
+});
 test('reader diagnostics are sanitized for final error page only and never native messages',async()=>{
  const f=fake({read:{state:'error',error:'chrome_no_captions',diagnostics:{stage:'caption',reason:'parse_error',captionStatus:200,captionBytes:0,text:'PRIVATE',sourceURL:'https://secret.invalid/'}}});
  await (await job(f)).done;

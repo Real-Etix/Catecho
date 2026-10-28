@@ -150,3 +150,13 @@ class BilibiliPageTests(unittest.TestCase):
             backend.download(URL)
         ydl.process_ie_result.assert_called_once_with(info,download=True)
         ydl.extract_info.assert_not_called()
+
+    def test_english_source_preserved_for_page_but_adapted_for_downloader(self):
+        source=URL.replace('/video/', '/en/video/')
+        backend=object.__new__(worker.Backend);backend.js_runtime='/node';backend.ffmpeg='/ffmpeg'
+        ydl=Mock();ydl.__enter__=Mock(return_value=ydl);ydl.__exit__=Mock(return_value=False)
+        ydl.extract_info.return_value={'id':'synthetic'};ydl.prepare_filename.return_value='media.m4a'
+        with patch('bilibili_page.fetch_audio_info',return_value=None) as page,patch('yt_dlp.YoutubeDL',return_value=ydl),patch('worker.check_file'):
+            backend.download(source)
+        page.assert_called_once_with(source)
+        ydl.extract_info.assert_called_once_with(URL,download=True)

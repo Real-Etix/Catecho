@@ -34,6 +34,10 @@ class WorkerTests(unittest.TestCase):
   for url in ['http://youtube.com/watch?v=abcdefghijk','https://youtube.com/playlist?list=x','https://youtube.com.evil/watch?v=abcdefghijk','https://b23.tv/x','https://youtube.com/watch?v=abcdefghijk&list=x']:
    with self.assertRaises(worker.MediaError): worker.canonical_url(url)
   self.assertEqual(worker.canonical_url('https://youtu.be/abcdefghijk?t=2'),'https://www.youtube.com/watch?v=abcdefghijk')
+ def test_english_bilibili_preserves_source_and_part(self):
+  self.assertEqual(worker.canonical_url('https://www.bilibili.com/en/video/BV1xx411c7mD/?p=2&spm_id_from=synthetic'), 'https://www.bilibili.com/en/video/BV1xx411c7mD?p=2')
+  for path in ['arbitrary', 'en/extra']:
+   with self.assertRaises(worker.MediaError): worker.canonical_url('https://www.bilibili.com/'+path+'/video/BV1xx411c7mD')
  def test_oversized_local_before_backend(self):
   with tempfile.TemporaryDirectory() as d:
    p=Path(d)/'a.wav'
