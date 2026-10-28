@@ -20,9 +20,34 @@ struct LittleRadioApp {
             let directory = URL(fileURLWithPath: CommandLine.arguments[index + 1])
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             for state in ["idle", "loading", "result", "error", "media-loading", "media-result", "media-error"] {
-                renderNative(ReaderView(model: ReaderModel.preview(state)), to: directory.appendingPathComponent("reader-\(state).png"), size: CGSize(width: 470, height: 650))
+                renderNative(ReaderView(model: ReaderModel.preview(state), library: ReaderLibraryModel.preview("reader")), to: directory.appendingPathComponent("reader-\(state).png"), size: CGSize(width: 470, height: 650))
             }
-            print("Rendered synthetic reader states; no capture or inference")
+            for state in ["library-empty", "library-results", "library-no-results", "library-error", "saved-reader"] {
+                let reader = ReaderModel.preview("media-result")
+                if state == "saved-reader", let document = reader.document, let summary = reader.summary {
+                    try? reader.restore(capture: document.capture, summary: summary, language: "en")
+                }
+                renderNative(ReaderView(model: reader, library: ReaderLibraryModel.preview(state)), to: directory.appendingPathComponent("reader-\(state).png"), size: CGSize(width: 470, height: 650))
+            }
+            print("Rendered synthetic reader and library states; no capture, disk library or inference")
+            return
+        }
+        if CommandLine.arguments.contains("--reader-library-preview") {
+            // Isolated synthetic UI: no DesktopController, inbox, capture hooks,
+            // preferences, account lookup or on-disk library initialization.
+            app.setActivationPolicy(.regular)
+            let reader = ReaderModel.preview("media-result")
+            if let document = reader.document, let summary = reader.summary {
+                try? reader.restore(capture: document.capture, summary: summary, language: "en")
+            }
+            let library = ReaderLibraryModel.preview("library-results")
+            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 470, height: 650), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            window.title = "Catecho Library · Synthetic preview"
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: ReaderView(model: reader, library: library, onClose: { window.orderOut(nil) }))
+            window.center(); window.makeKeyAndOrderFront(nil)
+            app.activate(ignoringOtherApps: true)
+            withExtendedLifetime((window, reader, library)) { app.run() }
             return
         }
         if let index = CommandLine.arguments.firstIndex(of: "--render-markets"), CommandLine.arguments.count > index + 1 {

@@ -22,6 +22,19 @@ import Combine
         do { document = try ReaderDocument(capture: capture); retry() }
         catch { document = nil; self.error = error.localizedDescription }
     }
+    // Restoration validates everything before replacing the current reading and
+    // deliberately bypasses capture, media extraction and the summary provider.
+    func restore(capture: ReaderCapture, summary: ReaderSummary, language: String) throws {
+        let document = try ReaderDocument(capture: capture)
+        try summary.validate(document: document)
+        guard ["source", "en", "zh-Hans", "zh-Hant"].contains(language) else {
+            throw ReaderError("This saved reading has an unsupported output language.")
+        }
+        guard !work.isShuttingDown else { throw ReaderError("The reader is closing.") }
+        cancel()
+        mediaRetry = nil; error = nil; notice = nil
+        self.document = document; self.summary = summary; self.language = language
+    }
     func cancel() {
         generation = UUID(); work.cancel(); isBusy = false; isPreparingMedia = false
     }

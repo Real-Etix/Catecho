@@ -3,6 +3,7 @@ import AppKit
 
 struct ReaderView: View {
     @ObservedObject var model: ReaderModel
+    @ObservedObject var library: ReaderLibraryModel
     var onSelection: () -> Void = {}
     var onClipboard: () -> Void = {}
     var onScreen: () -> Void = {}
@@ -13,10 +14,17 @@ struct ReaderView: View {
     var onClose: () -> Void = {}
     private let sage = Color(red: 0.86, green: 0.89, blue: 0.80)
     var body: some View {
+        Group {
+            if library.isPresented { ReaderLibraryView(model: library, reader: model, onClose: onClose) }
+            else { readerContent }
+        }
+    }
+    private var readerContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Context Reader").font(.system(size: 19, weight: .semibold, design: .serif))
                 Spacer()
+                Button("Library") { library.show() }.keyboardShortcut("l", modifiers: .command)
                 Button(action: onClose) { Image(systemName: "xmark").frame(width: 22, height: 22) }
                     .accessibilityLabel("Close reader").keyboardShortcut(.escape, modifiers: [])
             }.padding(.bottom, 14)
@@ -38,7 +46,7 @@ struct ReaderView: View {
                     Text("English").tag("en")
                     Text("简体中文").tag("zh-Hans")
                     Text("繁體中文").tag("zh-Hant")
-                }.frame(width: 195)
+                }.frame(width: 195).disabled(model.isBusy)
             }.padding(10).background(sage, in: RoundedRectangle(cornerRadius: 6))
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
@@ -93,8 +101,14 @@ struct ReaderView: View {
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 16).textSelection(.enabled)
             }
             Divider()
+            if let error = library.error {
+                Text(error).font(.system(size: 12)).padding(.top, 8).fixedSize(horizontal: false, vertical: true)
+            } else if let status = library.status {
+                Text(status).font(.system(size: 12)).padding(.top, 8)
+            }
             HStack {
                 if model.summary != nil {
+                    Button("Save") { library.save(reader: model) }.disabled(library.isBusy || model.isBusy).keyboardShortcut("s", modifiers: .command)
                     Button("Copy summary") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(model.copyText, forType: .string) }
                     Button("Retry") { model.retry() }
                 } else if model.canRetry && !model.isBusy && model.error == nil {

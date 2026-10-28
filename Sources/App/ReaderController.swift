@@ -9,6 +9,7 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
 }
 @MainActor final class ReaderController: NSObject {
     let model: ReaderModel
+    let library: ReaderLibraryModel
     private var panel: NSPanel?
     private var lastExternalPID: pid_t?
     private var activationObserver: NSObjectProtocol?
@@ -27,8 +28,15 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
     }
     init(provider: (any ReaderSummarizing)?,
          captureScreen: @escaping @MainActor () async throws -> ReaderCapture? = { try await ReaderNativeCapture.screenRegion() },
-         integrationEnabled: Bool = true) {
+         integrationEnabled: Bool = true,
+         libraryStore: (any ReaderLibraryStoring)? = nil) {
         self.captureScreen = captureScreen
+        if let libraryStore { library = ReaderLibraryModel(store: libraryStore) }
+        else if integrationEnabled {
+            let root = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Application Support/CatechoReader/Library", isDirectory: true)
+            library = ReaderLibraryModel(store: ReaderLibraryStore(root: root))
+        } else { library = ReaderLibraryModel(store: ReaderMemoryLibraryStore()) }
         let candidates = [FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/codex").path, "/opt/homebrew/bin/codex", "/usr/local/bin/codex", "/Applications/Codex.app/Contents/Resources/codex"]
         if let provider { model = ReaderModel(provider: provider) }
         else if let path = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) {
@@ -53,7 +61,7 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
             let panel = ReaderPanel(contentRect: CGRect(x: 0, y: 0, width: 470, height: 650), styleMask: [.titled, .closable, .utilityWindow], backing: .buffered, defer: false)
             panel.title = "Catecho Reader"; panel.level = .floating
             panel.isReleasedWhenClosed = false; panel.hidesOnDeactivate = false
-            panel.contentView = NSHostingView(rootView: ReaderView(model: model,
+            panel.contentView = NSHostingView(rootView: ReaderView(model: model, library: library,
                 onSelection: { [weak self] in self?.readSelection() }, onClipboard: { [weak self] in self?.readClipboard() },
                 onScreen: { [weak self] in self?.readScreen() },
                 onVideo: { [weak self] in self?.readVideo() }, onMediaFile: { [weak self] in self?.readMediaFile() }, onNext: { [weak self] in self?.next() },
@@ -62,9 +70,9 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
         }
         panel?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
     }
-    func hide() { panel?.orderOut(nil) }
+    func hide() { library.dismiss(); panel?.orderOut(nil) }
     var isKey: Bool { panel?.isKeyWindow == true }
-    private func prepareCapture() { cancel(); model.notice = nil }
+    private func prepareCapture() { cancel(); library.dismiss(); model.notice = nil }
     func readSelection() {
         guard !captureWork.isShuttingDown else { return }
         prepareCapture()
@@ -150,6 +158,7 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
     }
     func stop() {
         model.beginShutdown()
+        library.beginShutdown()
         captureWork.beginShutdown()
         cancel(); timer?.invalidate(); timer = nil
         if let activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(activationObserver) }
@@ -161,8 +170,10 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
         // Both sets are cancelled before suspending; awaiting yields the main
         // actor so capture/model continuations can finish without deadlocking.
         async let inference: Void = model.shutdown()
+        async let libraryWork: Void = library.shutdown()
         await captureWork.shutdown()
         await inference
+        await libraryWork
     }
 }
 private final class ReaderPanel: NSPanel { override var canBecomeKey: Bool { true } }
