@@ -56,6 +56,7 @@ private func mode(_ url: URL) -> mode_t {
         try await validation()
         try await corruptRecords()
         try await limits()
+        try await listingLimits()
         try await unsafePaths()
         try await concurrencyAndLocking()
         try await lockRevalidation()
@@ -210,6 +211,50 @@ private func mode(_ url: URL) -> mode_t {
             try check(try names(root).allSatisfy { !$0.hasPrefix(".write-") }, "no partial files after limit rejection")
         }
         print("PASS count and aggregate byte limits, including malformed files")
+    }
+
+    static func listingLimits() async throws {
+        try await withRoot { root in
+            let writer = ReaderLibraryStore(root: root)
+            let first = try await writer.save(capture: fixture(), summary: summary, language: "en")
+            let second = try await writer.save(capture: fixture("Second stored record"), summary: summary, language: "en")
+            let firstBytes = try Data(contentsOf: recordURL(root, first.id))
+            let secondBytes = try Data(contentsOf: recordURL(root, second.id))
+            let combinedSize = firstBytes.count + secondBytes.count
+            for query in ["", "unmatched-query"] {
+                try await rejects("listing item budget") {
+                    _ = try await ReaderLibraryStore(root: root, maximumItems: 1).list(query: query)
+                }
+                try await rejects("listing aggregate byte budget") {
+                    _ = try await ReaderLibraryStore(root: root, maximumBytes: combinedSize - 1).list(query: query)
+                }
+            }
+            let exact = try await ReaderLibraryStore(root: root, maximumItems: 2, maximumBytes: combinedSize).list(query: "")
+            try check(exact.items.count == 2 && exact.unreadableCount == 0, "listing accepts exact budgets without truncation")
+            try check(try Data(contentsOf: recordURL(root, first.id)) == firstBytes && Data(contentsOf: recordURL(root, second.id)) == secondBytes, "overbudget listings preserve valid records")
+            try check(try names(root).count == 3, "overbudget listings leave all files intact")
+        }
+        try await withRoot { root in
+            let writer = ReaderLibraryStore(root: root)
+            let item = try await writer.save(capture: fixture(), summary: summary, language: "en")
+            let validBytes = try Data(contentsOf: recordURL(root, item.id))
+            let corruptURL = recordURL(root, String(repeating: "e", count: 64))
+            let corruptBytes = Data("{invalid-record".utf8)
+            try write(corruptBytes, to: corruptURL)
+            try await rejects("malformed entry counts toward listing item budget") {
+                _ = try await ReaderLibraryStore(root: root, maximumItems: 1).list(query: "")
+            }
+            try await rejects("malformed bytes count toward listing byte budget") {
+                _ = try await ReaderLibraryStore(root: root, maximumBytes: validBytes.count + corruptBytes.count - 1).list(query: "")
+            }
+            let bounded = ReaderLibraryStore(root: root, maximumItems: 2, maximumBytes: validBytes.count + corruptBytes.count)
+            let all = try await bounded.list(query: "")
+            let unmatched = try await bounded.list(query: "unmatched-query")
+            try check(all.items.count == 1 && all.unreadableCount == 1 && unmatched.items.isEmpty && unmatched.unreadableCount == 1, "in-budget corrupt reporting remains independent of search")
+            try check(try Data(contentsOf: recordURL(root, item.id)) == validBytes && Data(contentsOf: corruptURL) == corruptBytes, "overbudget listings preserve corrupt and valid bytes")
+            try check(try names(root).count == 3, "corrupt budget failures never delete files")
+        }
+        print("PASS aggregate listing count/byte budgets, malformed accounting and nonmutating failures")
     }
 
     static func unsafePaths() async throws {

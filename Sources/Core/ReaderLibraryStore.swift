@@ -45,12 +45,26 @@ actor ReaderLibraryStore: ReaderLibraryStoring {
         guard let directory = try LibraryFiles.openRoot(root, create: false) else {
             return ReaderLibraryListing(items: [], unreadableCount: 0)
         }
+        let names = try directory.entries().filter { LibraryFiles.recordID($0) != nil }
+        guard maximumItems >= 0, maximumBytes >= 0, names.count <= maximumItems else { throw LibraryFiles.listingCapacity }
+        var remainingBytes = Int64(maximumBytes)
+        var records: [(name: String, size: Int)] = []
+        // Account for every record-shaped entry before decoding or filtering,
+        // including corrupt and unsafe files. Cooperating stores publish
+        // immutable records atomically; each later read stays within this size.
+        for name in names {
+            try Task.checkCancellation()
+            let size = try directory.size(name)
+            guard size <= remainingBytes else { throw LibraryFiles.listingCapacity }
+            remainingBytes -= size
+            records.append((name, Int(size)))
+        }
         var items: [ReaderLibraryItem] = []
         var unreadable = 0
-        for name in try directory.entries() where LibraryFiles.recordID(name) != nil {
+        for record in records {
             try Task.checkCancellation()
             do {
-                let item = try directory.readItem(name)
+                let item = try directory.readItem(record.name, maximumBytes: record.size)
                 let searchable = [item.capture.title, item.capture.sourceURL ?? "", item.capture.text,
                                   item.summary.tldr] + item.summary.points.map(\.text)
                 if query.isEmpty || searchable.contains(where: {
@@ -87,6 +101,7 @@ private final class LibraryFiles {
     static var unavailable: ReaderError { ReaderError("The local reading library is unavailable. Check its private storage permissions and try again.", code: "library_storage") }
     static var invalid: ReaderError { ReaderError("This saved reading cannot be safely accessed.", code: "library_invalid") }
     static var capacity: ReaderError { ReaderError("The local reading library is full. Remove saved readings before saving another.", code: "library_full") }
+    static var listingCapacity: ReaderError { ReaderError("The local reading library exceeds its storage limits. Remove saved readings and try again.", code: "library_full") }
 
     static func openRoot(_ url: URL, create: Bool) throws -> LibraryFiles? {
         let path = url.path
@@ -166,22 +181,23 @@ private final class LibraryFiles {
         return info
     }
 
-    func readItem(_ name: String) throws -> ReaderLibraryItem {
+    func readItem(_ name: String, maximumBytes: Int = ReaderLibraryItem.maximumRecordBytes) throws -> ReaderLibraryItem {
         guard let id = Self.recordID(name) else { throw Self.invalid }
         let file = openat(fd, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard file >= 0 else { throw Self.invalid }
         defer { close(file) }
         let info = try safeFile(file)
-        guard info.st_size >= 0, info.st_size <= ReaderLibraryItem.maximumRecordBytes else { throw Self.invalid }
+        let limit = min(maximumBytes, ReaderLibraryItem.maximumRecordBytes)
+        guard limit >= 0, info.st_size >= 0, info.st_size <= limit else { throw Self.invalid }
         var data = Data()
         var buffer = [UInt8](repeating: 0, count: 16 * 1024)
         while true {
-            let count = Darwin.read(file, &buffer, min(buffer.count, ReaderLibraryItem.maximumRecordBytes + 1 - data.count))
+            let count = Darwin.read(file, &buffer, min(buffer.count, limit + 1 - data.count))
             if count < 0 && errno == EINTR { continue }
             guard count >= 0 else { throw Self.invalid }
             if count == 0 { break }
             data.append(contentsOf: buffer.prefix(count))
-            guard data.count <= ReaderLibraryItem.maximumRecordBytes else { throw Self.invalid }
+            guard data.count <= limit else { throw Self.invalid }
         }
         let after = try safeFile(file)
         guard data.count == info.st_size, after.st_size == info.st_size,
