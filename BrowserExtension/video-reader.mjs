@@ -71,7 +71,8 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
       const numeric = value => (typeof value==='number' || typeof value==='string'&&value.trim()!=='') && Number.isFinite(Number(value));
       if(!numeric(header.startMs) || !numeric(header.endMs))return false;
       const start=Number(header.startMs),end=Number(header.endMs);
-      return Number.isFinite(duration)&&duration>0&&duration<=7200 && start>=0 && start<end && end<=duration*1000;
+      // Discarded chapter ends may round one second beyond whole-second player metadata.
+      return Number.isFinite(duration)&&duration>0&&duration<=7200 && start>=0 && start<end && start<=duration*1000 && end<=Math.min(7200000,duration*1000+1000);
     };
     const snippetText = snippet => {
       if(typeof snippet==='string')return snippet;

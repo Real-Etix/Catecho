@@ -66,9 +66,38 @@ test('chapter-only lists and lists containing only chapters and valid blank cues
   assert.equal(result.state,'error');assert.equal(result.error,'chrome_no_captions');
  }
 });
+test('serialized reader permits a chapter end exactly one second past verified duration',async()=>{
+ const isolatedReader=Function(`return (${module.readVideoPage.toString()})`)();
+ for(const header of [chapter(4712000,4713000),chapter('4712000','4713000')]){
+  const result=await isolatedReader({sourceURL:yt,snapshot:transcriptSnapshot([legacyCue(1000,2000,'Spoken'),header])});
+  assert.equal(result.state,'success');assert.equal(result.duration,4712);
+  assert.deepEqual(result.transcript,{schemaVersion:1,sourceURL:yt,title:'讲座',method:'captions',segments:[{start:1,end:2,text:'Spoken'}]});
+ }
+});
+test('chapter rounding allowance rejects ends beyond one second and starts past duration',async()=>{
+ for(const header of [chapter(0,4713001),chapter(4712001,4713000)]){
+  const result=await parse(transcriptSnapshot([legacyCue(1000,2000,'Spoken'),header]));
+  assert.equal(result.state,'error');assert.equal(result.diagnostics.reason,'transcript_partial');
+ }
+});
+test('chapter rounding allowance preserves the absolute two-hour cap and player duration bound',async()=>{
+ const snapshot=transcriptSnapshot([legacyCue(1000,2000,'Spoken'),chapter(0,7200000)]);
+ snapshot.player=player({videoDetails:{videoId:'XSfmOH_xVSU',lengthSeconds:'7200',title:'讲座'}});
+ assert.equal((await parse(snapshot)).state,'success');
+ snapshot.transcriptData.transcriptSegmentListRenderer.initialSegments[1]=chapter(0,7200001);
+ assert.equal((await parse(snapshot)).diagnostics.reason,'transcript_partial');
+ snapshot.player.videoDetails.lengthSeconds='7201';
+ assert.equal((await parse(snapshot)).diagnostics.reason,'duration_invalid');
+});
+test('rounded chapter metadata never extends spoken cue bounds',async()=>{
+ for(const cue of [legacyCue(1000,4712001,'Past verified duration'),legacyCue(1000,4712001)]){
+  const result=await parse(transcriptSnapshot([legacyCue(0,1000,'Spoken'),cue,chapter(0,4713000)]));
+  assert.equal(result.state,'error');assert.equal(result.diagnostics.reason,'end_over_duration');
+ }
+});
 test('chapter bounds reject missing coerced nonfinite negative reversed and over-duration values',async()=>{
  const malformed=[...['startMs','endMs'].flatMap(key=>[undefined,null,true,false,'',' ',NaN,Infinity,'NaN','Infinity','bad',{},[]].map(value=>({...chapter().transcriptSectionHeaderRenderer,[key]:value}))),
-  {endMs:1000},{startMs:0},{startMs:-1,endMs:1000},{startMs:-Number.MIN_VALUE,endMs:1000},{startMs:1000,endMs:1000},{startMs:1000,endMs:500},{startMs:0,endMs:4712001}];
+  {endMs:1000},{startMs:0},{startMs:-1,endMs:1000},{startMs:-Number.MIN_VALUE,endMs:1000},{startMs:1000,endMs:1000},{startMs:1000,endMs:500},{startMs:0,endMs:4713001}];
  for(const renderer of malformed){
   const result=await parse(transcriptSnapshot([legacyCue(0,1000,'Spoken'),{transcriptSectionHeaderRenderer:renderer}]));
   assert.equal(result.state,'error');assert.equal(result.error,'chrome_no_captions');
