@@ -47,4 +47,5 @@ Keep components narrow. Prefer configuration and existing APIs over forks. Coord
 - Add scoped guides only where a directory has distinct rules. Avoid repeating the root guide.
 - Never record credentials, real captured text, cookies, auth tokens, or private screenshots in Git or agent notes.
 - Media runtime dependencies/models live outside the app bundle; transient media stays in private job directories. Record pinned upstream provenance and license for reused source, and never import browser cookies or auto-fetch a missing model during a read.
+- The reading library persists text only after explicit Save. Reopening saved results must not start capture or inference. Validate stored captures and citations before display; library tests/previews use injected temporary roots and synthetic content, never the user's saved readings.
 - Before handing off: update status, run relevant checks, inspect the diff and report remaining limitations.

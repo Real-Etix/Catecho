@@ -30,6 +30,8 @@ Reader controls currently use English labels. Choose **Source language**, **Engl
 
 The panel preserves your current item. A new browser request reveals a **Next capture** count; it does not replace a result you have not finished reading. Hide the panel with Escape or its close control. Quit Catecho to stop the background reader and active inference. The app waits for capture and inference cleanup before exiting.
 
+In the library preview, choose **Save** after a summary finishes to keep it on this Mac. **Library** searches saved text and summaries and reopens a result without another Codex request. Saving is manual; unsaved results remain in memory. See [saved readings](LIBRARY.md) for storage, removal and limits.
+
 ## Scope and data handling
 
 - Labels distinguish selection, clipboard, screen, page and transcript captures. A page capture is the rendered text that the extractor could obtain, not a guarantee of the entire publication.
@@ -37,7 +39,7 @@ The panel preserves your current item. A new browser request reveals a **Next ca
 - Input above 80,000 UTF-8 bytes is rejected with a smaller-excerpt suggestion. No silent truncation or paywall bypass is attempted.
 - Captured text is sent to Codex for inference. Running Catecho locally does not make Codex inference offline. Your CLI account's usage limits apply.
 - The Codex backend runs in a temporary directory with a read-only Codex sandbox; shell, browser, computer, apps, plugins, hooks, multi-agent and image tools are disabled and web search is disabled. Source content is treated as data.
-- Temporary input/output files are removed after processing. Summaries are held in memory; saving a persistent library is a later feature. Pending browser captures exist locally until consumed or discarded; see browser setup for their location.
+- Temporary input/output files are removed after processing. Summaries remain in memory unless you explicitly choose Save in a library-enabled build; saved source text and results persist locally until removed. Pending browser captures exist locally until consumed or discarded; see browser setup for their location.
 - Valid source IDs confirm that references point to captured passages. They do not prove that every generated claim is correct.
 
 ## Verification and developer handoff
@@ -46,6 +48,8 @@ Start with [AGENTS.md](../../AGENTS.md) and [STATUS.md](STATUS.md). The source c
 
 ```sh
 ./test-reader.sh
+./test-reader-library.sh
+./test-reader-library-model.sh
 ./test-reader-native.sh
 ./test-reader-shutdown.sh
 ./test-reader-inbox.sh

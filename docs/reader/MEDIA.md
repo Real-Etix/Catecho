@@ -51,7 +51,7 @@ Do not move a provisioned virtual environment; rerun setup at its intended desti
 - Limits are two hours per item, 512 MiB of media, 80,000 UTF-8 bytes of transcript text including rendered timestamps, and 15 minutes of preparation time. Longer material is rejected; choose a shorter clip.
 - Only an explicit submission starts processing. Opening or cancelling an input form does not read media. There is no passive hover processing.
 - Media and transcript working files live in a private temporary job directory and are removed after success, failure or cancellation. Runtime dependencies and the model remain installed for reuse. Force Quit, crashes or power loss cannot run normal cleanup.
-- Only the transcript goes to Codex; original audio/video is not uploaded to Codex. Results remain in memory in the reader. A persistent library and full-book research are later stages.
+- Only the transcript goes to Codex; original audio/video is not uploaded to Codex. Results remain in memory unless you explicitly save them in a library-enabled build. [Saved readings](LIBRARY.md) retain text and timestamps, not original media. Full-book research remains a later stage.
 - This stage reuses a narrow MIT-licensed BiliNote subset. See [exact upstream revision, original hashes and adaptations](../../ReaderMedia/UPSTREAM.md).
 
 ## Verification
