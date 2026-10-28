@@ -43,3 +43,13 @@ Scope: new BrowserExtension video-job.html/video-job.mjs/video-reader.mjs/video-
 - [x] Record commits/tests/live results and leave clean local branch; no push/merge/install to Applications.
 
 Acceptance completed 2026-10-27: `6c19a7b` validates and omits proven blank legacy cues; `507a5b7` regroups dense transcripts losslessly within the unchanged limit. Independent follow-up reviews passed. Both provider Chrome-only capture/Codex checks and both native Video link submissions produced summaries. Native preview was rebuilt/signed/reopened; input checks passed with normal desktop services. Details, limits and archive hash are in `docs/reader/MEDIA-STATUS.md`.
+
+### Follow-up: chapter headings — 2026-10-28
+
+Base `87712b0`; user sample `ddCt_T7MNOA`. Numeric-only live evidence confirms 600 speech cues + 8 chapter headings, no continuation pages. Scope: reader parser/regressions and accurate native no-captions error wording; no new audio-capture feature or limit expansion.
+
+- [x] Add synthetic regression and accept validated chapter metadata while preserving all real cues, partial-data rejection and bounds.
+- [x] Review focused change; package/reload existing companion; rebuild/sign separate native preview.
+- [x] Test exact link through production Chrome capture/Codex and normal native Video link flow; record actual outcomes, clean owned diagnostics, update status and local commits.
+
+Completed 2026-10-29: `93afd3e` recognizes chapter headings and corrects the native error wording; `9abffc9` permits one second of rounding only for excluded chapter ends. Both scoped reviews passed. Final regression evidence: 59 reader / 81 aggregate JavaScript, native browser-video harness and two packaging checks. Exact-link production capture accepted 65,559 UTF-8 bytes in 138 timestamped passages; real Codex TLDR/citation validation and a separate native Video link submission passed. The preview was rebuilt/signed/reopened, archive checked and owned diagnostic tabs closed. Full evidence and current archive hash are in `docs/reader/MEDIA-STATUS.md`.

@@ -2,6 +2,16 @@
 
 Base `bb5bd74` · branch `feat/reader-media` · started 2026-10-27 (Asia/Shanghai).
 
+## Follow-up: YouTube chapter headings — 2026-10-28
+
+The user reported the Chrome caption error for `https://www.youtube.com/watch?v=ddCt_T7MNOA`. The existing job diagnostics showed `transcript_partial`, one caption track, valid metadata/duration and 608 structured entries. A fresh numeric-only probe confirmed **600 spoken-caption entries plus eight `transcriptSectionHeaderRenderer` chapter headings**, with **zero continuation pages and zero unknown entries**. The parser incorrectly classified recognized chapter metadata as evidence of an incomplete transcript. This is a compatibility bug, not evidence that the video lacks captions.
+
+The focused correction `93afd3e` recognizes bounded chapter metadata and updates the native error wording. A second numeric-only probe found the final chapter end at 3,676,000 ms against whole-second player duration 3,675,000 ms. Follow-up `9abffc9` allows up to one second of rounding for excluded chapter metadata, capped at two hours; spoken cue timing and all output limits stay strict. Both scoped reviews passed. Final tests: **59 reader / 81 aggregate JavaScript**, native browser-video harness, **2 packaging checks**, native preview build and strict/deep signature. Temporary probes were removed from source/package and the final companion reloaded.
+
+Acceptance completed **2026-10-29** for this exact link. The production Chrome bridge accepted **65,559 UTF-8 bytes in 138 timestamped passages**, then real Codex TLDR generation and citation validation passed. A separate submission through the rebuilt preview's normal **Video link** dialog displayed the correct title, caption provenance, English TLDR and timestamped sources. The updated preview was reopened; owned diagnostic tabs were closed. Language Reactor was untouched during this follow-up; DevTools device emulation was verified OFF. No real transcript or summary content was saved to Git or agent notes. The feature branch remains local, with no Applications replacement.
+
+Current app-only archive: sibling `Catecho-Chrome-Reader.zip`; SHA-256 `f30f6c23a0ac56ede322fed883a916ca49e9e71877d6c9dd9e10b4c59995bbbd`. ZIP integrity passed. This supersedes the prior archive recorded below; the companion remains separate. Success for this sample does not guarantee caption availability for every video.
+
 ## Active work: Chrome fallback — 2026-10-27
 
 The user authorized automatic Chrome fallback while retaining **Context Reader → Video link**. Design/plan: [Chrome video design](../superpowers/specs/2026-10-27-chrome-video.md), [tasks](../superpowers/plans/2026-10-27-chrome-video.md). Public transcript/audio extraction runs first; an access-rejection code can start one Chrome job for the submitted URL. Cookies stay in Chrome. The fallback reads captions, not visual frames or browser audio.
