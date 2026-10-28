@@ -164,7 +164,7 @@ struct ReaderBrowserVideo: ReaderMediaReading {
         let messages = [
             "chrome_permission":"Open the Chrome job page and enable Read with Catecho for this video site, then retry.",
             "chrome_verification":"Chrome needs your sign-in or verification. Complete it in Chrome, then retry the video link.",
-            "chrome_no_captions":"This video has no available full captions in Chrome. Try a local audio/video file for speech transcription.",
+            "chrome_no_captions":"Catecho could not read a complete caption transcript from Chrome. Try again, or use a local audio/video file for speech transcription.",
             "chrome_navigation":"The Chrome video tab changed. Retry the original link and leave its temporary tab on that video.",
             "chrome_timeout":"Chrome captions timed out after waiting for the video. Check Chrome for sign-in or verification, then retry.",
             "chrome_failed":"Chrome could not return captions. Check Read with Catecho setup and retry."

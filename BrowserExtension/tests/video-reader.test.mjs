@@ -35,6 +35,104 @@ test('complete initialSegments extract only supported YouTube snippet text forms
 });
 const legacyCue=(startMs,endMs,snippet={})=>({transcriptSegmentRenderer:{startMs,endMs,snippet}});
 const transcriptSnapshot=initialSegments=>({player:player(),transcriptData:{transcriptSegmentListRenderer:{initialSegments}}});
+const chapter=(startMs=0,endMs=4712000)=>({transcriptSectionHeaderRenderer:{startMs,endMs}});
+test('complete legacy transcript skips a chapter header between spoken cues',async()=>{
+ const result=await parse(transcriptSnapshot([
+  {transcriptSegmentRenderer:{startMs:'1000',endMs:'3000',snippet:'First spoken cue'}},
+  {transcriptSectionHeaderRenderer:{startMs:'2000',endMs:'4000'}},
+  {transcriptSegmentRenderer:{startMs:'3000',endMs:'5000',snippet:'第二段字幕'}}
+ ]));
+ assert.equal(result.state,'success');
+ assert.deepEqual(result.transcript.segments,[{start:1,end:3,text:'First spoken cue'},{start:3,end:5,text:'第二段字幕'}]);
+});
+test('serialized reader skips first middle and final chapter metadata and preserves full caption provenance',async()=>{
+ const snapshot=transcriptSnapshot([
+  chapter(' 0 ','4712000'),
+  legacyCue('1000','3500',{runs:[{text:'First '},{text:'spoken cue'}]}),
+  {transcriptSectionHeaderRenderer:{startMs:3000,endMs:4500,title:'Never spoken',snippet:'Never a caption',accessibility:{label:'Chapter label'},trackingParams:'Metadata'}},
+  legacyCue('2000','4500',{simpleText:'第二段字幕'}),
+  chapter(0,1000)
+ ]);
+ const isolatedReader=Function(`return (${module.readVideoPage.toString()})`)();
+ const result=await isolatedReader({sourceURL:yt,snapshot});
+ assert.equal(result.state,'success');assert.equal(result.duration,4712);
+ assert.deepEqual(result.transcript,{schemaVersion:1,sourceURL:yt,title:'讲座',method:'captions',segments:[
+  {start:1,end:3.5,text:'First spoken cue'},{start:2,end:4.5,text:'第二段字幕'}
+ ]});
+});
+test('chapter-only lists and lists containing only chapters and valid blank cues fail',async()=>{
+ for(const initialSegments of [[chapter()],[chapter(),chapter(1000,2000)],[chapter(),legacyCue(0,1000)]]){
+  const result=await parse(transcriptSnapshot(initialSegments));
+  assert.equal(result.state,'error');assert.equal(result.error,'chrome_no_captions');
+ }
+});
+test('chapter bounds reject missing coerced nonfinite negative reversed and over-duration values',async()=>{
+ const malformed=[...['startMs','endMs'].flatMap(key=>[undefined,null,true,false,'',' ',NaN,Infinity,'NaN','Infinity','bad',{},[]].map(value=>({...chapter().transcriptSectionHeaderRenderer,[key]:value}))),
+  {endMs:1000},{startMs:0},{startMs:-1,endMs:1000},{startMs:-Number.MIN_VALUE,endMs:1000},{startMs:1000,endMs:1000},{startMs:1000,endMs:500},{startMs:0,endMs:4712001}];
+ for(const renderer of malformed){
+  const result=await parse(transcriptSnapshot([legacyCue(0,1000,'Spoken'),{transcriptSectionHeaderRenderer:renderer}]));
+  assert.equal(result.state,'error');assert.equal(result.error,'chrome_no_captions');
+ }
+});
+test('chapter recognition requires exclusive plain-object entries and renderers',async()=>{
+ const inherited=Object.assign(Object.create({unknown:true}),chapter());
+ const arrayEntry=Object.assign([],chapter());
+ const hidden=Object.defineProperty(chapter(),'unknown',{value:{}});
+ const symbol={...chapter(),[Symbol('unknown')]:{}};
+ const classRenderer=Object.assign(new(class Chapter {})(),chapter().transcriptSectionHeaderRenderer);
+ for(const item of [null,undefined,{},[],42,'chapter',inherited,arrayEntry,hidden,symbol,
+  {...chapter(),unknownRenderer:{}},{...chapter(),continuationItemRenderer:{}},
+  ...[null,undefined,[],42,'chapter',new Date(0),classRenderer,Object.create({startMs:0,endMs:1000})].map(renderer=>({transcriptSectionHeaderRenderer:renderer}))]){
+  const result=await parse(transcriptSnapshot([legacyCue(0,1000,'Spoken'),item]));
+  assert.equal(result.state,'error');assert.equal(result.error,'chrome_no_captions');
+ }
+});
+test('chapters cannot hide continuations malformed speech tails or spoken ordering failures',async()=>{
+ const snapshot=transcriptSnapshot([chapter(),legacyCue(0,1000,'Spoken'),chapter(1000,2000)]);
+ snapshot.transcriptData.transcriptSegmentListRenderer.continuations=[{}];
+ assert.equal((await parse(snapshot)).diagnostics.reason,'transcript_partial');
+ for(const tail of [{continuationItemRenderer:{}},{unknownRenderer:{}},legacyCue(1000,2000,{runs:[{text:'Before'},{text:42}]}),legacyCue(1000,4712001,'Over duration')]){
+  const result=await parse(transcriptSnapshot([chapter(),legacyCue(0,1000,'Spoken'),chapter(1000,2000),tail]));
+  assert.equal(result.state,'error');assert.equal(result.error,'chrome_no_captions');
+ }
+ const unordered=await parse(transcriptSnapshot([chapter(),legacyCue(2000,3000,'First'),chapter(0,1000),legacyCue(1000,2000,'Out of order')]));
+ assert.equal(unordered.diagnostics.reason,'start_out_of_order');
+ const blank=await parse(transcriptSnapshot([chapter(),legacyCue(0,4712001),legacyCue(1000,2000,'Spoken')]));
+ assert.equal(blank.diagnostics.reason,'end_over_duration');
+});
+test('chapter filtering cannot hide sparse raw list entries',async()=>{
+ const initialSegments=[chapter(),legacyCue(0,1000,'Spoken'),,chapter(1000,2000)];
+ const result=await parse(transcriptSnapshot(initialSegments));
+ assert.equal(result.state,'error');assert.equal(result.error,'chrome_no_captions');
+});
+test('spoken renderers retain precedence over accompanying chapter markers',async()=>{
+ for(const header of [chapter().transcriptSectionHeaderRenderer,null,{startMs:-1,endMs:'bad'}]){
+  const initialSegments=[
+   {...legacyCue(0,1000,'Legacy spoken'),transcriptSegmentViewModel:{startMs:0,endMs:1000,simpleText:'Do not choose'},transcriptSectionHeaderRenderer:header},
+   {transcriptSegmentViewModel:{startMs:1000,endMs:2000,simpleText:'View-model spoken'},transcriptSectionHeaderRenderer:header}
+  ];
+  const result=await parse(transcriptSnapshot(initialSegments));
+  assert.deepEqual(result.transcript?.segments,[{start:0,end:1,text:'Legacy spoken'},{start:1,end:2,text:'View-model spoken'}]);
+  initialSegments.push({...legacyCue(2000,3000,{runs:[{text:42}]}),...chapter()});
+  assert.equal((await parse(transcriptSnapshot(initialSegments))).diagnostics.reason,'text_empty');
+ }
+});
+test('chapters retain the raw twenty-thousand item count before filtering',async()=>{
+ const saved=Object.fromEntries(['location','document','ytInitialPlayerResponse','__catechoVideoReads'].map(key=>[key,globalThis[key]]));
+ const initialSegments=[...Array.from({length:19999},()=>chapter(0,1000)),legacyCue(1000,2000,'Spoken')];
+ try{
+  globalThis.location={href:yt};globalThis.ytInitialPlayerResponse=player({captions:{}});
+  globalThis.document={querySelector:()=>null,querySelectorAll:selector=>selector==='ytd-transcript-renderer'?[{data:{transcriptSegmentListRenderer:{initialSegments}}}]:[]};
+  globalThis.__catechoVideoReads=new Map();
+  const isolatedReader=Function(`return (${module.readVideoPage.toString()})`)(),request={sourceURL:yt,token:'chapter-raw-limit-fixture'};
+  const result=await isolatedReader(request);
+  assert.equal(result.state,'success');assert.deepEqual(result.transcript.segments,[{start:1,end:2,text:'Spoken'}]);
+  initialSegments.push(chapter(1000,2000));
+  globalThis.__catechoVideoReads.get(request.token).started-=15001;
+  const excess=await isolatedReader(request);
+  assert.equal(excess.state,'error');assert.equal(excess.diagnostics.reason,'transcript_partial');assert.equal(excess.diagnostics.segments,20001);
+ }finally{for(const [key,value]of Object.entries(saved)){if(value===undefined)delete globalThis[key];else globalThis[key]=value;}}
+});
 test('complete legacy transcript removes an explicitly blank opening cue after validating it',async()=>{
  const snapshot=transcriptSnapshot([
   legacyCue('0','5270'),legacyCue('5270','7000',{runs:[{text:'English cue'}]}),

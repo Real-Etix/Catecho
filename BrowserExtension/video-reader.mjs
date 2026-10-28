@@ -61,8 +61,18 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
   // Only complete legacy UI lists may contain explicit blank {} snippets.
   // Keep their identity private so all raw cue bounds are checked before removal.
   const blankTranscriptCues=new WeakSet();
-  const fullTranscript = data => {
+  const fullTranscript = (data,duration) => {
     diagnostics.stage='ui';diagnostics.reason='transcript_missing';diagnostics.lists=0;
+    const plainObject = value => value!==null && typeof value==='object' && Object.getPrototypeOf(value)===Object.prototype;
+    const chapterHeader = entry => {
+      if(!plainObject(entry) || Reflect.ownKeys(entry).length!==1 || !Object.hasOwn(entry,'transcriptSectionHeaderRenderer'))return false;
+      const header=entry.transcriptSectionHeaderRenderer;
+      if(!plainObject(header))return false;
+      const numeric = value => (typeof value==='number' || typeof value==='string'&&value.trim()!=='') && Number.isFinite(Number(value));
+      if(!numeric(header.startMs) || !numeric(header.endMs))return false;
+      const start=Number(header.startMs),end=Number(header.endMs);
+      return Number.isFinite(duration)&&duration>0&&duration<=7200 && start>=0 && start<end && end<=duration*1000;
+    };
     const snippetText = snippet => {
       if(typeof snippet==='string')return snippet;
       if(!snippet || typeof snippet!=='object')return '';
@@ -83,9 +93,15 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
         diagnostics.lists++;diagnostics.reason='transcript_partial';
         const list=value.transcriptSegmentListRenderer;
         diagnostics.segments=Math.min(Array.isArray(list.initialSegments)?list.initialSegments.length:0,20001);
-        if(list.continuations?.length || !Array.isArray(list.initialSegments) || !list.initialSegments.length || list.initialSegments.length>20000 || list.initialSegments.some(x=>!x.transcriptSegmentRenderer && !x.transcriptSegmentViewModel)) return null;
+        if(list.continuations?.length || !Array.isArray(list.initialSegments) || !list.initialSegments.length || list.initialSegments.length>20000) return null;
+        const cues=[];
+        for(const entry of list.initialSegments){
+          if(entry?.transcriptSegmentRenderer || entry?.transcriptSegmentViewModel)cues.push(entry);
+          else if(!chapterHeader(entry))return null;
+        }
         diagnostics.reason='parsed';diagnostics.segments=list.initialSegments.length;
-        return list.initialSegments.map(x=>{
+        // Chapters are metadata; cue precedence and spoken timing validation stay unchanged.
+        return cues.map(x=>{
           const isRenderer=!!x.transcriptSegmentRenderer,isViewModel=!isRenderer,item=isRenderer?x.transcriptSegmentRenderer:x.transcriptSegmentViewModel;
           const text=isViewModel&&Object.hasOwn(item,'simpleText')?(typeof item.simpleText==='string'?item.simpleText:''):snippetText(item.snippet);
           if(!text.trim()&&!emptyCueRecorded){
@@ -199,7 +215,7 @@ export async function readVideoPage({sourceURL, token = 'fixture', snapshot}) {
             if(button){assertActive();button.click();session.uiRequested=true;diagnostics.trigger=2;}
           }
         }
-        segments=fullTranscript(transcriptData);
+        segments=fullTranscript(transcriptData,duration);
         if(!segments?.length && !snapshot && Date.now()-session.started<15000)return pending('preparing');
       }
     }else{
