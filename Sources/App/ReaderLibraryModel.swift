@@ -15,8 +15,13 @@ import Combine
     private var generation = UUID()
     private var loading = false
     private var mutating = false
+    private var savedReaderRevision: UUID?
 
     init(store: any ReaderLibraryStoring) { self.store = store }
+    // Library feedback is global; reader success belongs only to the saved revision.
+    func status(for reader: ReaderModel) -> String? {
+        savedReaderRevision == reader.revision ? status : nil
+    }
     func show() {
         guard !searches.isShuttingDown else { return }
         isPresented = true
@@ -48,13 +53,13 @@ import Combine
         guard !mutations.isShuttingDown, !mutating, !reader.isBusy,
               let capture = reader.document?.capture, let summary = reader.summary else { return }
         // Values are captured synchronously, before the reader can change.
-        let language = reader.language, store = store
-        mutating = true; error = nil; status = nil; updateBusy()
+        let language = reader.language, revision = reader.revision, store = store
+        mutating = true; error = nil; savedReaderRevision = nil; status = nil; updateBusy()
         mutations.start { [weak self] in
             do {
                 _ = try await store.save(capture: capture, summary: summary, language: language)
                 guard let self, !Task.isCancelled else { return }
-                self.status = "Saved to Library."
+                self.savedReaderRevision = revision; self.status = "Saved to Library."
                 self.mutating = false; self.updateBusy()
                 if self.isPresented { self.search() }
             } catch {
@@ -67,7 +72,7 @@ import Combine
     func remove(_ item: ReaderLibraryItem) {
         guard !mutations.isShuttingDown, !mutating else { return }
         let store = store
-        mutating = true; error = nil; status = nil; updateBusy()
+        mutating = true; error = nil; savedReaderRevision = nil; status = nil; updateBusy()
         mutations.start { [weak self] in
             do {
                 try await store.remove(id: item.id)
@@ -130,8 +135,8 @@ actor ReaderMemoryLibraryStore: ReaderLibraryStoring {
 
 extension ReaderLibraryModel {
     // Synchronous render fixtures; never create or read the on-disk library.
-    static func preview(_ state: String) -> ReaderLibraryModel {
-        let reader = ReaderModel.preview("media-result")
+    static func preview(_ state: String, reader: ReaderModel? = nil) -> ReaderLibraryModel {
+        let reader = reader ?? ReaderModel.preview("media-result")
         let item = try! ReaderLibraryItem(capture: reader.document!.capture, summary: reader.summary!, language: "en", savedAt: Date(timeIntervalSince1970: 1_793_232_000))
         let fixtures = state == "library-empty" ? [] : [item]
         let model = ReaderLibraryModel(store: ReaderMemoryLibraryStore(items: fixtures))
@@ -139,7 +144,7 @@ extension ReaderLibraryModel {
         if state == "library-results" { model.items = fixtures; model.unreadableCount = 1 }
         if state == "library-no-results" { model.query = "unmatched phrase" }
         if state == "library-error" { model.error = "The library could not be opened. Try again." }
-        if state == "saved-reader" { model.status = "Saved to Library." }
+        if state == "saved-reader" { model.savedReaderRevision = reader.revision; model.status = "Saved to Library." }
         return model
     }
 }

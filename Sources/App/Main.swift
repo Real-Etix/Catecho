@@ -27,7 +27,7 @@ struct LittleRadioApp {
                 if state == "saved-reader", let document = reader.document, let summary = reader.summary {
                     try? reader.restore(capture: document.capture, summary: summary, language: "en")
                 }
-                renderNative(ReaderView(model: reader, library: ReaderLibraryModel.preview(state)), to: directory.appendingPathComponent("reader-\(state).png"), size: CGSize(width: 470, height: 650))
+                renderNative(ReaderView(model: reader, library: ReaderLibraryModel.preview(state, reader: reader)), to: directory.appendingPathComponent("reader-\(state).png"), size: CGSize(width: 470, height: 650))
             }
             print("Rendered synthetic reader and library states; no capture, disk library or inference")
             return

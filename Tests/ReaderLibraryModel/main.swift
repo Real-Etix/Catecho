@@ -49,6 +49,8 @@ actor ControlledStore: ReaderLibraryStoring {
         else { value.3.resume(returning: try ReaderLibraryItem(capture: value.0, summary: value.1, language: value.2)) }
     }
     func savedCapture(_ index: Int) -> ReaderCapture { saves[index].0 }
+    func savedSummary(_ index: Int) -> ReaderSummary { saves[index].1 }
+    func savedLanguage(_ index: Int) -> String { saves[index].2 }
     func finishRemove(_ index: Int, fail: Bool = false) {
         if fail { removals[index].1.resume(throwing: ReaderError("Synthetic remove failure")) }
         else { removals[index].1.resume() }
@@ -94,6 +96,8 @@ actor ControlledStore: ReaderLibraryStoring {
         await replacing.shutdown()
         print("PASS restore validates before replacement, preserves sources/language/timestamps, makes no provider/media call, clears media retry")
 
+        try await feedbackOwnership()
+
         try reader.restore(capture: capture, summary: summary, language: "zh-Hans")
         let store = ControlledStore()
         let model = ReaderLibraryModel(store: store)
@@ -101,15 +105,19 @@ actor ControlledStore: ReaderLibraryStoring {
         await until { await store.saveCount() == 1 }
         try reader.restore(capture: .init(schemaVersion: 1, kind: .clipboard, title: "Newer reader", text: "New content.", sourceURL: nil), summary: .init(tldr: "New result", points: [.init(text: "New", sourceIDs: [1])]), language: "en")
         let savedCapture = await store.savedCapture(0)
+        let savedSummary = await store.savedSummary(0), savedLanguage = await store.savedLanguage(0)
         precondition(savedCapture.text == capture.text, "Save must snapshot the completed reader before suspension")
+        precondition(savedSummary.tldr == summary.tldr && savedSummary.points[0].sourceIDs == [1, 2] && savedLanguage == "zh-Hans", "Delayed Save must retain the original summary, references and output language")
         try await store.finishSave(0)
         await until { model.status != nil }
         precondition(reader.document?.capture.title == "Newer reader" && model.status == "Saved to Library.")
+        precondition(ReaderView(model: reader, library: model).libraryFeedback == nil, "Delayed Save A must not mark newer reader B saved")
         model.save(reader: reader)
         await until { await store.saveCount() == 2 }
         try await store.finishSave(1, fail: true)
         await until { model.error != nil }
         precondition(reader.summary?.tldr == "New result")
+        precondition(ReaderView(model: reader, library: model).libraryFeedback == model.error, "Save errors remain visible without discarding the current result")
         let item = try ReaderLibraryItem(capture: capture, summary: summary, language: "zh-Hant")
         model.show()
         await until { await store.searchCount() == 1 }
@@ -159,6 +167,7 @@ actor ControlledStore: ReaderLibraryStoring {
         try await pendingStore.finishSave(0)
         await mutationShutdown.value
         precondition(pending.status == nil && !pending.isBusy, "Cancelled Save completion must not publish stale UI state")
+        precondition(ReaderView(model: tested, library: pending).libraryFeedback == nil)
         print("PASS shutdown awaits pending mutation and suppresses its cancelled callback")
 
         let controllerStore = ControlledStore()
@@ -184,6 +193,7 @@ actor ControlledStore: ReaderLibraryStoring {
         real.save(reader: restored)
         await until { !real.isBusy }
         precondition(real.status == "Saved to Library.", "Repeated save must report success")
+        precondition(ReaderView(model: restored, library: real).libraryFeedback == "Saved to Library.", "Duplicate Save of current result must retain visible success")
         let reopened = ReaderLibraryModel(store: ReaderLibraryStore(root: root))
         reopened.show()
         await until { !reopened.isBusy }
@@ -194,6 +204,67 @@ actor ControlledStore: ReaderLibraryStoring {
         precondition(finalCalls == 1, "Integrated reopen must not call provider")
         await real.shutdown(); await reopened.shutdown(); await restored.shutdown(); await tested.shutdown()
         print("PASS real private temporary store round-trip, repeated Save and inference-free reopening")
+    }
+    @MainActor static func feedbackOwnership() async throws {
+        let store = ControlledStore(), library = ReaderLibraryModel(store: store)
+        let reader = ReaderModel(provider: Provider())
+        let view = ReaderView(model: reader, library: library)
+        try reader.restore(capture: capture, summary: summary, language: "en")
+        library.save(reader: reader)
+        await until { await store.saveCount() == 1 }
+        try await store.finishSave(0)
+        await until { !library.isBusy }
+        precondition(view.libraryFeedback == "Saved to Library.", "Unchanged current result must show Save success")
+
+        let newer = ReaderCapture(schemaVersion: 1, kind: .clipboard, title: "Unsaved B", text: "Another synthetic excerpt.", sourceURL: nil)
+        try reader.restore(capture: newer, summary: .init(tldr: "Unsaved result", points: [.init(text: "Another point", sourceIDs: [1])]), language: "en")
+        precondition(view.libraryFeedback == nil, "Completed Save A must not mark unsaved reader B saved")
+        precondition(library.status == "Saved to Library.", "Reader feedback scoping must preserve library feedback")
+
+        try reader.restore(capture: capture, summary: summary, language: "en")
+        library.save(reader: reader)
+        await until { await store.saveCount() == 2 }
+        try await store.finishSave(1)
+        await until { !library.isBusy }
+        precondition(view.libraryFeedback == "Saved to Library.")
+        let changedSummary = ReaderSummary(tldr: "Changed summary", points: [.init(text: "New point", sourceIDs: [2])])
+        try reader.restore(capture: capture, summary: changedSummary, language: "en")
+        precondition(view.libraryFeedback == nil, "Same capture with a changed summary must not inherit Save success")
+
+        library.save(reader: reader)
+        await until { await store.saveCount() == 3 }
+        try await store.finishSave(2)
+        await until { !library.isBusy }
+        precondition(view.libraryFeedback == "Saved to Library.")
+        reader.retry()
+        precondition(view.libraryFeedback == nil, "Retry must hide success while replacing the summary")
+        await until { !reader.isBusy }
+        precondition(reader.summary?.tldr == "Explicit retry" && view.libraryFeedback == nil, "Retried summary must require its own Save")
+
+        library.save(reader: reader)
+        await until { await store.saveCount() == 4 }
+        try await store.finishSave(3)
+        await until { !library.isBusy }
+        precondition(view.libraryFeedback == "Saved to Library.")
+        reader.changeLanguage("zh-Hant")
+        precondition(view.libraryFeedback == nil, "Language change must hide the previous Save success")
+        await until { !reader.isBusy }
+        precondition(reader.language == "zh-Hant" && view.libraryFeedback == nil, "Changed language must require Save even when summary text is identical")
+
+        library.save(reader: reader)
+        await until { await store.saveCount() == 5 }
+        reader.changeLanguage("en")
+        await until { !reader.isBusy }
+        let savedLanguage = await store.savedLanguage(4)
+        precondition(savedLanguage == "zh-Hant", "Language changes must not alter an in-flight Save snapshot")
+        try await store.finishSave(4)
+        await until { !library.isBusy }
+        precondition(library.status == "Saved to Library." && view.libraryFeedback == nil, "Delayed Save must not mark a changed output language saved")
+        let preview = ReaderLibraryModel.preview("saved-reader", reader: reader)
+        precondition(ReaderView(model: reader, library: preview).libraryFeedback == "Saved to Library.", "Saved-reader fixture must use the displayed reader revision")
+        precondition(ReaderView(model: ReaderModel.preview("media-result"), library: preview).libraryFeedback == nil, "Saved feedback must not apply to another reader instance")
+        await library.shutdown(); await reader.shutdown()
+        print("PASS reader feedback belongs to the saved result across replacement, summary retry and language change")
     }
     @MainActor static func until(_ predicate: () async -> Bool) async {
         for _ in 0..<1000 { if await predicate() { return }; try? await Task.sleep(for: .milliseconds(2)) }

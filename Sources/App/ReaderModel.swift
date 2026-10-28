@@ -13,7 +13,8 @@ import Combine
     @Published var notice: String?
     private let provider: any ReaderSummarizing
     private let work = ReaderOwnedWork()
-    private var generation = UUID()
+    // Changes before replacement or retry, including a retry with identical output.
+    @Published private(set) var revision = UUID()
     init(provider: any ReaderSummarizing) { self.provider = provider }
     func accept(_ capture: ReaderCapture) {
         guard !work.isShuttingDown else { return }
@@ -36,7 +37,7 @@ import Combine
         self.document = document; self.summary = summary; self.language = language
     }
     func cancel() {
-        generation = UUID(); work.cancel(); isBusy = false; isPreparingMedia = false
+        revision = UUID(); work.cancel(); isBusy = false; isPreparingMedia = false
     }
     func readMedia(_ request: ReaderMediaRequest, using reader: any ReaderMediaReading) {
         guard !work.isShuttingDown else { return }
@@ -46,19 +47,19 @@ import Combine
         catch { self.error = error.localizedDescription; return }
         mediaRetry = (validated, reader)
         isBusy = true; isPreparingMedia = true
-        let id = generation, language = language, provider = provider
+        let id = revision, language = language, provider = provider
         work.start { [weak self] in
             do {
                 let capture = try await reader.read(validated)
                 let document = try ReaderDocument(capture: capture)
-                guard let self, self.generation == id, !Task.isCancelled else { return }
+                guard let self, self.revision == id, !Task.isCancelled else { return }
                 self.document = document; self.isPreparingMedia = false
                 let result = try await provider.summarize(document: document, language: language)
                 try result.validate(document: document)
-                guard self.generation == id, !Task.isCancelled else { return }
+                guard self.revision == id, !Task.isCancelled else { return }
                 self.summary = result; self.isBusy = false
             } catch {
-                guard let self, self.generation == id, !Task.isCancelled else { return }
+                guard let self, self.revision == id, !Task.isCancelled else { return }
                 self.error = error.localizedDescription; self.isBusy = false; self.isPreparingMedia = false
             }
         }
@@ -68,15 +69,15 @@ import Combine
         if document == nil, let (request, reader) = mediaRetry { readMedia(request, using: reader); return }
         guard !work.isShuttingDown, let document else { return }
         cancel(); error = nil; summary = nil; isBusy = true
-        let id = generation, language = language, provider = provider
+        let id = revision, language = language, provider = provider
         work.start { [weak self] in
             do {
                 let result = try await provider.summarize(document: document, language: language)
                 try result.validate(document: document)
-                guard let self, self.generation == id, !Task.isCancelled else { return }
+                guard let self, self.revision == id, !Task.isCancelled else { return }
                 self.summary = result; self.isBusy = false
             } catch {
-                guard let self, self.generation == id, !Task.isCancelled else { return }
+                guard let self, self.revision == id, !Task.isCancelled else { return }
                 self.error = error.localizedDescription; self.isBusy = false
             }
         }

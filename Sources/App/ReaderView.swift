@@ -13,6 +13,7 @@ struct ReaderView: View {
     var onCancel: () -> Void = {}
     var onClose: () -> Void = {}
     private let sage = Color(red: 0.86, green: 0.89, blue: 0.80)
+    var libraryFeedback: String? { library.error ?? library.status(for: model) }
     var body: some View {
         Group {
             if library.isPresented { ReaderLibraryView(model: library, reader: model, onClose: onClose) }
@@ -101,10 +102,8 @@ struct ReaderView: View {
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 16).textSelection(.enabled)
             }
             Divider()
-            if let error = library.error {
-                Text(error).font(.system(size: 12)).padding(.top, 8).fixedSize(horizontal: false, vertical: true)
-            } else if let status = library.status {
-                Text(status).font(.system(size: 12)).padding(.top, 8)
+            if let feedback = libraryFeedback {
+                Text(feedback).font(.system(size: 12)).padding(.top, 8).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 if model.summary != nil {
