@@ -4,7 +4,7 @@ Base: `f1082af` · Branch: `feat/context-reader` · Started: 2026-10-26 · Updat
 
 ## Resume here
 
-The user has continued to the saved-library stage and selected local Mac storage, with optional Karakeep integration later. Current work and next actions are in [LIBRARY-STATUS.md](LIBRARY-STATUS.md). The completed media and Chrome corrections through `af08d69` remain recorded in [MEDIA-STATUS.md](MEDIA-STATUS.md).
+The user reports Save and Library working and has requested the next planned stage: book reading/research. Current research, proposed design and next action are in [BOOKS-STATUS.md](BOOKS-STATUS.md). The completed local library is recorded in [LIBRARY-STATUS.md](LIBRARY-STATUS.md); optional Karakeep connection remains deferred. Completed media and Chrome corrections through `af08d69` remain recorded in [MEDIA-STATUS.md](MEDIA-STATUS.md).
 
 First-stage implementation, component reviews and whole-branch review are complete. Reviewed native implementation: `c09e4e3`; browser packaging correction: `52e8a0f`. Automated checks passed. On 2026-10-27 the user reported “all tests done” after the manual setup/testing walkthrough, with no further errors reported. Record this as user-reported completion, distinct from independently observed results. No critical or important review findings remained at that handoff. Do not repeat completed first-stage setup or product discovery. Development preserved the original checkout and installed app.
 

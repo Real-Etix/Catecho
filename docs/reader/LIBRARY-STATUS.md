@@ -4,7 +4,11 @@ Base `af08d69` · branch `feat/reader-library` · started 2026-10-29 (Asia/Shang
 
 The user authorized continuation and chose local storage on this Mac, with optional Karakeep integration later. The media/Chrome stage is complete; do not repeat it. Design: [saved library](../superpowers/specs/2026-10-29-reader-library.md). Plan: [implementation tasks](../superpowers/plans/2026-10-29-reader-library.md).
 
-Implementation, component reviews, whole-stage review and preview delivery are complete. The final Save-feedback correction is `c0f8fb0`: a new reading, Retry or language change no longer inherits an earlier result's success message. Re-review approved specification compliance and quality, with no remaining actionable findings. The working `chrome-preview` app and its in-memory result remain open; no real capture was saved for testing. This stage does not install a server or use Karakeep source code.
+Implementation, component reviews, whole-stage review and preview delivery are complete. The final Save-feedback correction is `c0f8fb0`: a new reading, Retry or language change no longer inherits an earlier result's success message. Re-review approved specification compliance and quality, with no remaining actionable findings. During development, the prior app and its unsaved result were preserved. This stage does not install a server or use Karakeep source code.
+
+## User acceptance and handoff
+
+On 2026-10-29, at the user's explicit request, the old `chrome-preview` app was quit through its native Quit menu and `dist/library-preview/Catecho.app` was opened. Process inspection confirmed it was the only running Catecho; Context Reader displayed the new Library control. The user subsequently reported: “Save and Library are working.” Record this as user-reported acceptance of those features, without inferring unreported restart/removal checks. The user requested continuation to the next planned stage; see [book-stage status](BOOKS-STATUS.md). Preserve this working preview while developing the book stage.
 
 ## Implemented
 
@@ -36,4 +40,4 @@ The new app is `dist/library-preview/Catecho.app`. Copy any unsaved result you w
 
 Packaged app: `../Catecho-Library-Reader.zip` (relative to the repository root). ZIP integrity passed. SHA-256: `fad558d5c3962fe8ffbef5ce7d9f9c41e63054b708c138f8a0cb846bc50943b0`.
 
-The production-folder workflow with personal content has not been exercised in this stage. No installation, Applications replacement, extension reconfiguration, push or merge was performed. Karakeep connection, synchronization, backup/export, full-book ingestion and automatic saving are not included.
+Automated verification did not use the production folder or personal content; the later user acceptance is recorded above. No installation, Applications replacement, extension reconfiguration, push or merge was performed. Karakeep connection, synchronization, backup/export, full-book ingestion and automatic saving are not included.
