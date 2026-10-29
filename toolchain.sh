@@ -28,3 +28,5 @@ if [ ! -f "$RADIO_ZSTD_OBJECT" ] || [ ! -f "$RADIO_BUILD_DIR/zstd-decoder.hash" 
 fi
 RADIO_FLAGS+=(-I "$RADIO_ZSTD_DIR/include")
 RADIO_LINK_FLAGS=("$RADIO_ZSTD_OBJECT")
+
+source "$RADIO_SOURCE_DIR/book-toolchain.sh"
