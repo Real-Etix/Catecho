@@ -22,21 +22,22 @@ The Codex CLI must already be installed and signed in. The app checks `~/.local/
 | **Screen Area** | Lets you select a rectangle, then recognizes its text locally; Escape cancels |
 | **Video link** | Prepares captions or local speech transcription from accessible YouTube/Bilibili links, then summarizes; see [media setup](MEDIA.md) |
 | **Audio/video file** | Transcribes an explicitly chosen local file, then summarizes with timestamps |
+| **Book…** | Imports a local PDF/EPUB for coverage inspection, then explicit chapter/page or whole-book summarization; see [book reading](BOOKS.md) |
 | **Browser companion** | Sends selected or rendered page text to the same panel; see [browser setup](../../BrowserExtension/README.md) |
 
 Accessibility permission is requested when you use Selection. Screen capture permission is requested when you use Screen Area. If an application does not expose its selection, copy the passage and choose Clipboard. Permission flows and app compatibility vary; the actual user-operated capture flows have not been exercised by automated development tests.
 
-Reader controls currently use English labels. Choose **Source language**, **English**, **简体中文** or **繁體中文** in the Output control. Changing the output language reruns the current capture and consumes another Codex request. Cancel stops the active request. Retry uses the same captured text. Copy summary copies the TLDR and cited points; source passages remain in the panel for checking.
+Reader controls currently use English labels. Choose **Source language**, **English**, **简体中文** or **繁體中文** in the Output control. For ordinary captured excerpts, changing the output language reruns the current capture and consumes another Codex request. In the Book pane, changing language or scope only updates preflight; choose Summarize explicitly. Cancel stops the active request. Retry uses the same captured text. Copy summary copies the TLDR and cited points; source passages remain in the panel for checking.
 
 The panel preserves your current item. A new browser request reveals a **Next capture** count; it does not replace a result you have not finished reading. Hide the panel with Escape or its close control. Quit Catecho to stop the background reader and active inference. The app waits for capture and inference cleanup before exiting.
 
-In the library preview, choose **Save** after a summary finishes to keep it on this Mac. **Library** searches saved text and summaries and reopens a result without another Codex request. Saving is manual; unsaved results remain in memory. See [saved readings](LIBRARY.md) for storage, removal and limits.
+Choose **Save** after a summary finishes to keep it on this Mac. **Library** searches saved text and summaries and reopens a result without another Codex request. Saving is manual; unsaved results remain in memory. See [saved readings](LIBRARY.md) for storage, removal and limits.
 
 ## Scope and data handling
 
 - Labels distinguish selection, clipboard, screen, page and transcript captures. A page capture is the rendered text that the extractor could obtain, not a guarantee of the entire publication.
-- Screen OCR can miss formulas and layout; images/diagrams are not uploaded. Media reading covers captions or speech, not visual frames. Full-book ingestion remains deferred. See [media scope and setup](MEDIA.md).
-- Input above 80,000 UTF-8 bytes is rejected with a smaller-excerpt suggestion. No silent truncation or paywall bypass is attempted.
+- Screen OCR can miss formulas and layout; images/diagrams are not uploaded. Media reading covers captions or speech, not visual frames. Book reading extracts available PDF/EPUB text and reports missing locations; see [book limits](BOOKS.md) and [media scope and setup](MEDIA.md).
+- Ordinary captured excerpts above 80,000 UTF-8 bytes is rejected with a smaller-excerpt suggestion. No silent truncation or paywall bypass is attempted.
 - Captured text is sent to Codex for inference. Running Catecho locally does not make Codex inference offline. Your CLI account's usage limits apply.
 - The Codex backend runs in a temporary directory with a read-only Codex sandbox; shell, browser, computer, apps, plugins, hooks, multi-agent and image tools are disabled and web search is disabled. Source content is treated as data.
 - Temporary input/output files are removed after processing. Summaries remain in memory unless you explicitly choose Save in a library-enabled build; saved source text and results persist locally until removed. Pending browser captures exist locally until consumed or discarded; see browser setup for their location.
@@ -50,6 +51,10 @@ Start with [AGENTS.md](../../AGENTS.md) and [STATUS.md](STATUS.md). The source c
 ./test-reader.sh
 ./test-reader-library.sh
 ./test-reader-library-model.sh
+./test-reader-books-extraction.sh
+./test-reader-books-summary.sh
+./test-reader-books-store.sh
+./test-reader-books-model.sh
 ./test-reader-native.sh
 ./test-reader-shutdown.sh
 ./test-reader-inbox.sh
@@ -61,6 +66,7 @@ python3 BrowserExtension/tests/run_dom_tests.py
 ./test.sh
 ./build.sh
 dist/Catecho.app/Contents/MacOS/LittleRadio --render-reader /tmp/catecho-reader-previews
+dist/Catecho.app/Contents/MacOS/LittleRadio --render-books /tmp/catecho-book-previews
 ```
 
 The shutdown test runs synthetic capture, OCR and Codex subprocesses and checks their cleanup after the parent exits; process inspection needs normal macOS access. The OCR test creates synthetic English/Chinese and blank images and runs local Vision recognition, including the internal helper path. It needs ordinary macOS access when a development sandbox blocks Vision. It never captures the screen. The DOM runner uses a temporary Chrome profile and synthetic page.
@@ -68,3 +74,5 @@ The shutdown test runs synthetic capture, OCR and Codex subprocesses and checks 
 The render command uses only synthetic states; it never opens the capture controller, reads a real screen/clipboard, consumes queued browser input or calls Codex. It requires ordinary macOS desktop access for AppKit rendering.
 
 Before treating the feature as installed and ready for daily use, manually verify a copied passage, a selection in your preferred app, a screen rectangle with known text, cancellation and Quit during reading, a Chrome page after extension registration, and both English and Chinese output. [STATUS.md](STATUS.md) separates those acceptance checks from automated evidence.
+
+Book-stage acceptance, the separate preview archive and known test-environment limitations are recorded in [BOOKS-STATUS.md](BOOKS-STATUS.md). The isolated `--reader-books-preview` mode admits only its six generated fixtures, uses an in-memory library and a fake provider, and never opens normal account/inbox/storage integrations.
