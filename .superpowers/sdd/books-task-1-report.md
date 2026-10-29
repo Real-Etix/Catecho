@@ -37,3 +37,30 @@ The process-inspection tests required normal process access because the developm
 `swift package dump-package` fails on this machine when linking an undefined `PackageDescription.Package.__allocating_init` symbol. The identical failure was independently reproduced with unchanged HEAD Package.swift in a private `/tmp` baseline and isolated project caches. Manifest type-check and native static-module compilation pass; a complete SwiftPM build is not claimed. No blanket app build, normal app launch/quit, server, installation, merge or push was performed. `dist/library-preview` is untouched.
 
 ZIP64/multipart EPUBs, unsupported XHTML graphics/embedded markup, CSS imports/complex hidden selectors, OCR, formula/layout reconstruction and encrypted reading documents fail explicitly or remain outside the approved text-extraction scope. PDF outline handling uses a consistent top-level monotonic chapter level; malformed/non-monotonic outlines fall back to physical page ranges. Cancellation cleanup covers the owned process group and graceful application lifecycle; forced kill/power loss cannot execute cleanup. Task 4 still must invoke the helper before NSApplication creation and expose explicit import actions/coverage.
+
+## Review fix wave — structural whitespace, CSS coverage and printed labels
+
+Addressed the two Important findings in `books-task-1-review.md`, plus the approved printed-page-label clarification supplied by the coordinator. No upstream or root-owned guidance/status files were changed.
+
+- Spine RED: the generated pretty-printed OPF threw `malformedEPUB`. Fix: ignore only whitespace-only `#text` children at the spine boundary; unexpected elements/non-whitespace text still fail. GREEN asserts identical compact/formatted document identity, unit order and text.
+- CSS RED: `.chapter { display:none; } .chapter { display:block; }` omitted `Visible chapter text` (`csslater` assertion failed). Replaced the hidden-selector set with a bounded flat-rule interpreter for supported simple selectors/declarations: document order, declaration order, selector specificity, inline styles and `!important` determine each visibility property's winner. Comment/quote-aware tokenization recognizes exact property/value syntax, so custom properties and quoted `display:none` strings do not hide reading text. Linked/style element order follows the XHTML document.
+- Unsupported conditional/nested at-rules, conditional `media` attributes, CSS-wide resets, variable values, complex visibility values/selectors and mixed inherited visibility hide/show combinations receive explicit `unsupportedMarkup`. These constructs are not flattened or silently treated as complete source coverage. This intentionally remains a limited extraction interpreter, not a browser layout engine.
+- PDF RED: the synthetic PDF with printed labels `ii`, `iii`, `iv` lacked its label in the third locator. Fix: append a meaningful differing `PDFPage.label` within the existing 1,024-byte locator bound, e.g. `Page 3 (label iv)`; physical `pageNumber` remains `[1,2,3]`. Oversized labels fail explicitly; default physical-number labels are not duplicated.
+
+Focused final command: `./test-reader-books-extraction.sh` (normal process inspection for the existing synthetic ownership checks), exit 0:
+
+```text
+PASS pretty-printed spine preserves text/identity and rejects unexpected structural content
+PASS CSS visible overrides, specificity, document/declaration order, exact syntax and explicit condition rejection
+PASS EPUB source map, spine order, Chinese/English, navigation/NCX titles, hidden text and indentation
+PASS unsafe/malformed/encrypted EPUBs rejected; font obfuscation and textless units supported
+PASS archive/text caps, exact limit, Unicode splitting without text loss
+PASS PDF printed labels accompany unchanged physical page numbers
+PASS PDF exact physical pages, textless coverage, outline/fallback ranges, encryption and bounds
+PASS document validation, stable path-free identity and bounded typed envelopes
+PASS owned helper transport, validated document and input symlink refusal
+PASS timeout and Task cancellation await descendants and private-directory cleanup
+PASS bounded/sanitized helper failures, output limits, snapshot privacy and parent-exit cleanup
+```
+
+Self-review checked normal/important and inline/stylesheet precedence, declaration and XHTML resource order, specificity, exact custom-property/quoted-string handling, unsupported condition rejection, and unchanged physical PDF numbering/source coverage. `git diff --check` passed for this authored fix wave. No unrelated suites, whole-app build, app launch or personal sources were used. Remaining CSS limitations above fail explicitly and do not claim successful full-text coverage.

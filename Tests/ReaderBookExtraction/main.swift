@@ -41,6 +41,24 @@ func makePDF(_ url: URL, texts: [String], locked: Bool = false) {
         precondition(doc.sections.map(\.title) == ["第一章 Search", "Second chapter"])
         precondition(doc.title == "Synthetic 算法" && doc.unreadableUnitIDs.isEmpty)
         let validated = try doc.validated(); precondition(validated.id == doc.id)
+        let pretty = try ReaderBookExtraction.extract(url:root.appendingPathComponent("prettyspine.epub"))
+        precondition(pretty.id == doc.id && pretty.units.map(\.id) == [1,2])
+        for name in ["spinetext", "spineelement"] {
+            expectFailure(name) { _ = try ReaderBookExtraction.extract(url:root.appendingPathComponent(name + ".epub")) }
+        }
+        print("PASS pretty-printed spine preserves text/identity and rejects unexpected structural content")
+        for name in ["csslater", "cssinline", "cssspecificity", "cssdeclarations", "cssexact", "cssinlineimportant", "cssdocumentorder"] {
+            let visible = try ReaderBookExtraction.extract(url:root.appendingPathComponent(name + ".epub"))
+            let passages = visible.sources.filter { $0.unitID == 1 }.map(\.text).joined(separator:"\n")
+            precondition(passages.contains("Retained paragraph") && passages.contains("Visible chapter text"), name)
+        }
+        for name in ["cssmedia", "csssupports", "cssvar", "cssall", "cssvisibilityoverride", "cssmediatag"] {
+            do { _ = try ReaderBookExtraction.extract(url:root.appendingPathComponent(name + ".epub"));fatalError("Unsupported CSS accepted: \(name)") }
+            catch { precondition(error as? ReaderBookError == .unsupportedMarkup, name) }
+        }
+        let important = try ReaderBookExtraction.extract(url:root.appendingPathComponent("cssimportant.epub"))
+        precondition(!important.sources.filter { $0.unitID == 1 }.map(\.text).joined().contains("Visible chapter text"))
+        print("PASS CSS visible overrides, specificity, document/declaration order, exact syntax and explicit condition rejection")
         let navtitles = try ReaderBookExtraction.extract(url:root.appendingPathComponent("navtitles.epub"))
         precondition(navtitles.sections.map(\.title) == ["Navigation first", "Navigation second"])
         let ncxtitles = try ReaderBookExtraction.extract(url:root.appendingPathComponent("ncxtitles.epub"))
@@ -96,6 +114,9 @@ func makePDF(_ url: URL, texts: [String], locked: Bool = false) {
         precondition(pdf.unreadableUnitIDs == [2])
         precondition(pdf.sources.first?.text.contains("First physical page") == true)
         precondition(pdf.sources.last?.unitID == 3)
+        let labeled = try ReaderBookExtraction.extract(url:root.appendingPathComponent("labels.pdf"))
+        precondition(labeled.units.map(\.pageNumber) == [1,2,3] && labeled.units[2].locator == "Page 3 (label iv)")
+        print("PASS PDF printed labels accompany unchanged physical page numbers")
         let lockedURL = root.appendingPathComponent("locked.pdf")
         makePDF(lockedURL, texts: ["Locked synthetic"], locked: true)
         expectFailure("locked PDF") { _ = try ReaderBookExtraction.extract(url: lockedURL) }

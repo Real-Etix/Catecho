@@ -70,3 +70,33 @@ write('unusedcss',replace('OPS/book.opf',withcss)+[('OPS/only.css','p { display:
 write('linkedcss',[(p,(withcss if p=='OPS/book.opf' else a.replace('<style>','<link rel="stylesheet" href="only.css"/><style>') if p=='OPS/a.xhtml' else t)) for p,t in base]+[('OPS/only.css','p { display:none; }')])
 write('remotecss',replace('OPS/a.xhtml',a.replace('<style>','<link rel="stylesheet" href="https://invalid.example/remote.css"/><style>')))
 write('bothnavigation',[(p,(opf.replace('</manifest>','<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/></manifest>') if p=='OPS/book.opf' else nav if p=='OPS/nav.xhtml' else t)) for p,t in base]+[('OPS/toc.ncx',ncx)])
+write('prettyspine',replace('OPS/book.opf',opf.replace('<spine>','<spine>\n  ').replace('/><itemref','/>\n  <itemref').replace('</spine>','\n</spine>')))
+write('spinetext',replace('OPS/book.opf',opf.replace('<spine>','<spine>unexpected text')))
+write('spineelement',replace('OPS/book.opf',opf.replace('<spine>','<spine><unexpected/>')))
+def visibility_fixture(name,css='',inline='',extrahead=''):
+ html='<html xmlns="http://www.w3.org/1999/xhtml"><head><style>'+css+'</style>'+extrahead+'</head><body><p>Retained paragraph</p><p id="target" class="chapter" style="'+inline+'">Visible chapter text</p></body></html>'
+ write(name,replace('OPS/a.xhtml',html))
+visibility_fixture('csslater','.chapter { display:none; } .chapter { display:block; }')
+visibility_fixture('cssinline','.chapter { display:none; }','display:block')
+visibility_fixture('cssspecificity','#target { display:block; } .chapter { display:none; }')
+visibility_fixture('cssdeclarations','.chapter { display:none; display:block; }')
+visibility_fixture('cssexact','.chapter { --custom-display:none; font-family:"display:none"; }','x-visibility:hidden; --display:none')
+visibility_fixture('cssmedia','@media print { .chapter { display:none; } }')
+visibility_fixture('csssupports','@supports (display:grid) { .chapter { display:none; } }')
+visibility_fixture('cssvar','.chapter { display:none; display:var(--mode); }')
+visibility_fixture('cssall','.chapter { display:none; all:initial; }')
+visibility_fixture('cssvisibilityoverride','.chapter { visibility:hidden; }','visibility:visible')
+visibility_fixture('cssimportant','.chapter { display:none!important; display:block; }','display:block')
+visibility_fixture('cssinlineimportant','.chapter { display:none!important; }','display:block ! important')
+visibility_fixture('cssmediatag','',extrahead='<style media="print">.chapter { display:none; }</style>')
+# The later linked sheet must beat the earlier style element at equal specificity.
+orderhtml='<html xmlns="http://www.w3.org/1999/xhtml"><head><style>.chapter { display:none; }</style><link rel="stylesheet" href="only.css"/></head><body><p>Retained paragraph</p><p class="chapter">Visible chapter text</p></body></html>'
+write('cssdocumentorder',[(p,(withcss if p=='OPS/book.opf' else orderhtml if p=='OPS/a.xhtml' else t)) for p,t in base]+[('OPS/only.css','.chapter { display:block; }')])
+# Three physical pages whose printed labels are ii, iii and iv.
+objects=[b'<< /Type /Catalog /Pages 2 0 R /PageLabels << /Nums [0 << /S /r /St 2 >>] >> >>', b'<< /Type /Pages /Count 3 /Kids [3 0 R 4 0 R 5 0 R] >>']+[b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 400] /Resources << >> >>']*3
+pdf=bytearray(b'%PDF-1.4\n');offsets=[]
+for i,obj in enumerate(objects,1):offsets.append(len(pdf));pdf+=str(i).encode()+b' 0 obj\n'+obj+b'\nendobj\n'
+xref=len(pdf);pdf+=f'xref\n0 {len(objects)+1}\n0000000000 65535 f \n'.encode()
+for offset in offsets:pdf+=f'{offset:010} 00000 n \n'.encode()
+pdf+=f'trailer\n<< /Size {len(objects)+1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n'.encode()
+(root/'labels.pdf').write_bytes(pdf)

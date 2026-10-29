@@ -25,6 +25,7 @@ enum ReaderBookEPUB {
         guard !items.isEmpty else { throw ReaderBookError.malformedEPUB }
         var reading: [Item] = [], seen = Set<String>()
         for node in spine.children {
+            if node.name == "#text", node.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
             guard node.name == "itemref", let id = node.attributes["idref"], let item = items[id],
                   node.attributes["linear"] == nil || ["yes", "no"].contains(node.attributes["linear"]!) else { throw ReaderBookError.malformedEPUB }
             if node.attributes["linear"] == "no" || item.properties.contains("nav") { continue }
@@ -86,15 +87,21 @@ enum ReaderBookEPUB {
             guard document.name == "html", document.namespace == "http://www.w3.org/1999/xhtml" || document.namespace.isEmpty,
                   let body = document.children.first(where: { $0.name == "body" }) else { throw ReaderBookError.unsupportedMarkup }
             var styles = ""
-            for link in document.descendants("link") where (link.attributes["rel"] ?? "").lowercased().split(separator: " ").contains("stylesheet") {
-                guard let href = link.attributes["href"] else { throw ReaderBookError.malformedEPUB }
-                let path = try localPath(href, relativeTo: item.path)
-                guard let css = stylesByPath[path], css.utf8.count <= limits.maximumEntryBytes - styles.utf8.count else { throw ReaderBookError.unsupportedMarkup }
+            // Preserve style/link document order for the supported flat cascade.
+            for style in document.descendants() where style.name == "style" || (style.name == "link" && (style.attributes["rel"] ?? "").lowercased().split(separator: " ").contains("stylesheet")) {
+                guard style.attributes["media"] == nil || ["", "all"].contains(style.attributes["media"]!.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) else { throw ReaderBookError.unsupportedMarkup }
+                let css: String
+                if style.name == "style" { css = style.string }
+                else {
+                    guard let href = style.attributes["href"] else { throw ReaderBookError.malformedEPUB }
+                    let path = try localPath(href, relativeTo: item.path)
+                    guard let linked = stylesByPath[path] else { throw ReaderBookError.unsupportedMarkup }
+                    css = linked
+                }
+                guard css.utf8.count < limits.maximumEntryBytes - styles.utf8.count else { throw ReaderBookError.tooLarge }
                 styles += css + "\n"
             }
-            styles += document.descendants("style").map(\.string).joined(separator: "\n")
-            guard styles.range(of: #"@import\b"#, options: [.regularExpression, .caseInsensitive]) == nil else { throw ReaderBookError.unsupportedMarkup }
-            let content = try BookHTML(styles: styles)
+            let content = try BookHTML(styles: styles, root: document)
             let blocks = try content.blocks(body)
             let heading = try document.descendants().first(where: { ["h1", "h2", "h3", "h4", "h5", "h6"].contains($0.name) && !content.hiddenInTree($0) }).map { try content.text($0).trimmingCharacters(in: .whitespacesAndNewlines) }
             let title = [titles[item.path], heading].compactMap { $0 }.first { !$0.isEmpty } ?? "Section \(offset + 1)"
@@ -257,34 +264,125 @@ private final class BookXML: NSObject, XMLParserDelegate {
 }
 
 private struct BookHTML {
-    private let hiddenSelectors: Set<String>
+    private struct Declaration { let hidden: Bool; let important: Bool }
+    private struct Rule { let selector: String; let specificity: [Int]; let declarations: [String: Declaration] }
+    private let rules: [Rule]
+    private let inlineDeclarations: [ObjectIdentifier: [String: Declaration]]
     private let skipped: Set<String> = ["script", "style", "form", "nav", "head", "noscript", "template", "button", "input", "select", "textarea"]
     private let blockTags: Set<String> = ["p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquote", "dt", "dd", "tr"]
-    init(styles: String) throws {
-        let styles = styles.replacingOccurrences(of: #"/\*[\s\S]*?\*/"#, with: "", options: .regularExpression)
-        let pattern = #"([^{}]+)\{([^{}]*)\}"#
-        let expression = try! NSRegularExpression(pattern: pattern)
-        let source = styles as NSString
-        var selectors = Set<String>()
-        for match in expression.matches(in: styles, range: NSRange(location: 0, length: source.length)) {
-            if Self.hiddenStyle(source.substring(with: match.range(at: 2))) {
-                for selector in source.substring(with: match.range(at: 1)).split(separator: ",") {
-                    let selector = selector.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let tokens = selector.split(whereSeparator: { $0.isWhitespace })
-                    guard !tokens.isEmpty, tokens.allSatisfy({ $0.range(of: #"^(?:[A-Za-z_][A-Za-z0-9_-]*|\*)?(?:[.#][A-Za-z_][A-Za-z0-9_-]*)*$"#, options: .regularExpression) != nil }) else { throw ReaderBookError.unsupportedMarkup }
-                    selectors.insert(selector)
+    init(styles: String, root: BookXML.Node) throws {
+        var rules: [Rule] = []
+        // Parse flat rules without flattening conditional/nested rules. Quotes/comments remain data.
+        var selector: String?, token = "", quote: Character?, escaped = false
+        for character in try Self.uncomment(styles) {
+            if let quoted = quote {
+                token.append(character)
+                if escaped { escaped = false } else if character == "\\" { escaped = true } else if character == quoted { quote = nil }
+            } else if character == "\"" || character == "'" { quote = character; token.append(character) }
+            else if character == "{" {
+                guard selector == nil, !token.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("@") else { throw ReaderBookError.unsupportedMarkup }
+                selector = token; token = ""
+            } else if character == "}" {
+                guard let selectors = selector else { throw ReaderBookError.unsupportedMarkup }
+                let declarations = try Self.declarations(token)
+                if !declarations.isEmpty {
+                    for raw in selectors.split(separator: ",", omittingEmptySubsequences: false) {
+                        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let tokens = name.split(whereSeparator: { $0.isWhitespace })
+                        guard !tokens.isEmpty, tokens.allSatisfy({ $0.range(of: #"^(?:[A-Za-z_][A-Za-z0-9_-]*|\*)?(?:[.#][A-Za-z_][A-Za-z0-9_-]*)*$"#, options: .regularExpression) != nil }) else { throw ReaderBookError.unsupportedMarkup }
+                        let ids = name.filter { $0 == "#" }.count, classes = name.filter { $0 == "." }.count
+                        let tags = tokens.filter { $0.first != "#" && $0.first != "." && $0.first != "*" }.count
+                        rules.append(Rule(selector: name, specificity: [0, ids, classes, tags], declarations: declarations))
+                    }
                 }
-            }
+                selector = nil; token = ""
+            } else { token.append(character) }
         }
-        hiddenSelectors = selectors
+        guard quote == nil, selector == nil, token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ReaderBookError.unsupportedMarkup }
+        var inline: [ObjectIdentifier: [String: Declaration]] = [:]
+        for node in [root] + root.descendants() {
+            if let style = node.attributes["style"] { inline[ObjectIdentifier(node)] = try Self.declarations(Self.uncomment(style)) }
+        }
+        // Visibility is inherited and descendants can make themselves visible again. That layout
+        // case needs a richer tree traversal; reject it rather than omit visible descendant text.
+        let visibility = rules.compactMap { $0.declarations["visibility"] } + inline.values.compactMap { $0["visibility"] }
+        guard !(visibility.contains { $0.hidden } && visibility.contains { !$0.hidden }) else { throw ReaderBookError.unsupportedMarkup }
+        self.rules = rules; inlineDeclarations = inline
     }
-    private static func hiddenStyle(_ style: String) -> Bool {
-        let compact = style.lowercased().filter { !$0.isWhitespace }
-        return ["display:none", "visibility:hidden", "visibility:collapse", "content-visibility:hidden"].contains { compact.contains($0) }
+    private static func uncomment(_ input: String) throws -> String {
+        var result = "", quote: Character?, escaped = false, index = input.startIndex
+        while index < input.endIndex {
+            let character = input[index], next = input.index(after: index)
+            if let quoted = quote {
+                result.append(character)
+                if escaped { escaped = false } else if character == "\\" { escaped = true } else if character == quoted { quote = nil }
+            } else if character == "\"" || character == "'" { quote = character; result.append(character) }
+            else if character == "/", next < input.endIndex, input[next] == "*" {
+                guard let end = input.range(of: "*/", range: input.index(after: next)..<input.endIndex) else { throw ReaderBookError.unsupportedMarkup }
+                result.append(" "); index = end.upperBound; continue
+            } else { result.append(character) }
+            index = next
+        }
+        guard quote == nil else { throw ReaderBookError.unsupportedMarkup }
+        return result
+    }
+    private static func declarations(_ source: String) throws -> [String: Declaration] {
+        var pieces: [String] = [], token = "", quote: Character?, escaped = false, parentheses = 0
+        for character in source {
+            if let quoted = quote {
+                token.append(character)
+                if escaped { escaped = false } else if character == "\\" { escaped = true } else if character == quoted { quote = nil }
+            } else if character == "\"" || character == "'" { quote = character; token.append(character) }
+            else if character == "(" { parentheses += 1; token.append(character) }
+            else if character == ")" { guard parentheses > 0 else { throw ReaderBookError.unsupportedMarkup }; parentheses -= 1; token.append(character) }
+            else if character == ";", parentheses == 0 { pieces.append(token); token = "" }
+            else { token.append(character) }
+        }
+        guard quote == nil, parentheses == 0 else { throw ReaderBookError.unsupportedMarkup }
+        pieces.append(token)
+        var result: [String: Declaration] = [:]
+        for piece in pieces {
+            guard let colon = piece.firstIndex(of: ":") else { continue }
+            let property = piece[..<colon].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if property == "all" || property.contains("\\") { throw ReaderBookError.unsupportedMarkup }
+            guard ["display", "visibility", "content-visibility"].contains(property) else { continue }
+            var value = piece[piece.index(after: colon)...].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let importantRange = value.range(of: #"\s*!\s*important\s*$"#, options: .regularExpression)
+            let important = importantRange != nil
+            if let range = importantRange { value.removeSubrange(range); value = value.trimmingCharacters(in: .whitespacesAndNewlines) }
+            let hidden: Bool
+            switch property {
+            case "display":
+                guard ["none", "block", "inline", "inline-block", "flex", "inline-flex", "grid", "inline-grid", "flow-root", "list-item", "contents", "table", "inline-table", "table-row", "table-cell", "table-row-group", "table-header-group", "table-footer-group", "table-column", "table-column-group", "table-caption", "ruby", "ruby-base", "ruby-text", "ruby-base-container", "ruby-text-container", "-webkit-box", "-webkit-inline-box"].contains(value) else { throw ReaderBookError.unsupportedMarkup }
+                hidden = value == "none"
+            case "visibility":
+                guard ["visible", "hidden", "collapse"].contains(value) else { throw ReaderBookError.unsupportedMarkup }
+                hidden = value != "visible"
+            default:
+                guard ["visible", "auto", "hidden"].contains(value) else { throw ReaderBookError.unsupportedMarkup }
+                hidden = value == "hidden"
+            }
+            if result[property]?.important == true && !important { continue }
+            result[property] = Declaration(hidden: hidden, important: important)
+        }
+        return result
     }
     private func hidden(_ node: BookXML.Node) -> Bool {
-        if skipped.contains(node.name) || node.attributes["hidden"] != nil || node.attributes["aria-hidden"]?.lowercased() == "true" || Self.hiddenStyle(node.attributes["style"] ?? "") { return true }
-        return hiddenSelectors.contains { selectorMatches($0, node: node) }
+        if skipped.contains(node.name) || node.attributes["hidden"] != nil || node.attributes["aria-hidden"]?.lowercased() == "true" { return true }
+        var winning: [String: (Declaration, [Int])] = [:]
+        func apply(_ declarations: [String: Declaration], specificity: [Int]) {
+            for (property, declaration) in declarations {
+                if let previous = winning[property] {
+                    if previous.0.important != declaration.important {
+                        if previous.0.important { continue }
+                    } else if specificity.lexicographicallyPrecedes(previous.1) { continue }
+                }
+                winning[property] = (declaration, specificity)
+            }
+        }
+        for rule in rules where selectorMatches(rule.selector, node: node) { apply(rule.declarations, specificity: rule.specificity) }
+        if let inline = inlineDeclarations[ObjectIdentifier(node)] { apply(inline, specificity: [1, 0, 0, 0]) }
+        return winning.values.contains { $0.0.hidden }
     }
     private func selectorMatches(_ selector: String, node: BookXML.Node) -> Bool {
         var tokens = selector.split(whereSeparator: { $0.isWhitespace }).map(String.init)

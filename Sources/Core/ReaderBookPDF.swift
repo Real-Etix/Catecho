@@ -15,9 +15,15 @@ enum ReaderBookPDF {
         var section = 0
         for pageIndex in 0..<pdf.pageCount {
             while section + 1 < boundaries.count && boundaries[section + 1].0 <= pageIndex { section += 1 }
-            let unit = ReaderBookUnit(id: pageIndex + 1, sectionID: section + 1, locator: "Page \(pageIndex + 1)", pageNumber: pageIndex + 1)
+            let page = pdf.page(at: pageIndex)
+            var locator = "Page \(pageIndex + 1)"
+            if let label = page?.label?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty, label != String(pageIndex + 1) {
+                guard label.utf8.count <= 1024 - locator.utf8.count - " (label )".utf8.count else { throw ReaderBookError.tooLarge }
+                locator += " (label \(label))"
+            }
+            let unit = ReaderBookUnit(id: pageIndex + 1, sectionID: section + 1, locator: locator, pageNumber: pageIndex + 1)
             builder.units.append(unit)
-            try builder.append(pdf.page(at: pageIndex)?.string ?? "", unitID: unit.id)
+            try builder.append(page?.string ?? "", unitID: unit.id)
         }
         let title = (pdf.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String).flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 } ?? "PDF book"
         return ReaderBookDocument(schemaVersion: 1, format: .pdf, title: title, sections: builder.sections, units: builder.units, sources: builder.sources)
