@@ -5,8 +5,16 @@ import UserNotifications
 @main
 struct LittleRadioApp {
     @MainActor static func main() {
+        if ReaderBookExtraction.runHelperIfRequested() { return }
         if ReaderTextRecognition.runHelperIfRequested() { return }
         let app = NSApplication.shared
+        if let index = CommandLine.arguments.firstIndex(of: "--render-books"), CommandLine.arguments.count > index + 1 {
+            ReaderBookPreview.render(to: URL(fileURLWithPath: CommandLine.arguments[index + 1])) { view, url in
+                renderNative(view, to: url, size: CGSize(width: 470, height: 650))
+            }
+            return
+        }
+        if CommandLine.arguments.contains("--reader-books-preview") { ReaderBookPreview.run(); return }
         if CommandLine.arguments.contains("--notification-status") {
             UNUserNotificationCenter.current().getNotificationSettings { settings in
                 let names = [0: "not determined", 1: "denied", 2: "authorized", 3: "provisional", 4: "ephemeral"]

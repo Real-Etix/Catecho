@@ -4,6 +4,8 @@ struct ReaderLibraryView: View {
     @ObservedObject var model: ReaderLibraryModel
     @ObservedObject var reader: ReaderModel
     var onClose: () -> Void = {}
+    var onBooks: () -> Void = {}
+    var externalBusy = false
     @State private var pendingRemoval: ReaderLibraryItem?
     @FocusState private var searchFocused: Bool
     var body: some View {
@@ -17,6 +19,7 @@ struct ReaderLibraryView: View {
                 Button(action: onClose) { Image(systemName: "xmark").frame(width: 22, height: 22) }
                     .accessibilityLabel("Close reader").keyboardShortcut(.escape, modifiers: [])
             }
+            HStack { Text("Readings").font(.system(size: 13, weight: .semibold)); Button("Books", action: onBooks); Spacer() }
             HStack(spacing: 8) {
                 TextField("Search saved readings", text: $model.query)
                     .textFieldStyle(.roundedBorder).focused($searchFocused).onSubmit { model.search() }
@@ -36,7 +39,7 @@ struct ReaderLibraryView: View {
                 Text("\(model.unreadableCount) saved reading(s) could not be read. Their files are still on this Mac.")
                     .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
             }
-            if reader.isBusy {
+            if reader.isBusy || externalBusy {
                 Text("Finish or cancel the current reading before opening a saved item.").font(.system(size: 12))
             }
             if model.items.isEmpty && !model.isBusy && model.error == nil {
@@ -58,7 +61,7 @@ struct ReaderLibraryView: View {
                                             .font(.system(size: 16, weight: .semibold, design: .serif)).lineLimit(2)
                                         Text(item.summary.tldr).font(.system(size: 13)).lineLimit(2).lineSpacing(2)
                                     }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                                }.buttonStyle(.plain).disabled(reader.isBusy || model.isBusy)
+                                }.buttonStyle(.plain).disabled(reader.isBusy || externalBusy || model.isBusy)
                                     .accessibilityLabel("Open saved reading: " + (item.capture.title.isEmpty ? "Captured excerpt" : item.capture.title))
                                 HStack(alignment: .firstTextBaseline) {
                                     Text(item.savedAt, format: .dateTime.year().month(.abbreviated).day())

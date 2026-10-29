@@ -52,10 +52,31 @@ import AppKit
                         using: ReaderMediaProcess(pythonURL: root.appendingPathComponent("fake-media"), workerURL: root.appendingPathComponent("unused"), runtimeURL: root))
         await wait(root.appendingPathComponent("media-1"))
         media.cancel()
+        let extraction = ReaderController(provider: provider, integrationEnabled: false,
+            bookExtractor: ReaderBookImporter(executableURL: root.appendingPathComponent("fake-extract")))
+        let input = root.appendingPathComponent("synthetic.epub")
+        try Data("synthetic archive snapshot".utf8).write(to: input)
+        extraction.book.importBook(input)
+        await wait(root.appendingPathComponent("extract-1"))
+        extraction.book.cancel()
+        extraction.book.importBook(input)
+        await wait(root.appendingPathComponent("extract-2"))
+        let bookAI = ReaderController(provider: provider, integrationEnabled: false,
+            bookExtractor: ShutdownBookExtractor(), bookProvider: ReaderBookCodex(executableURL: root.appendingPathComponent("fake-book")))
+        bookAI.book.importBook(input)
+        for _ in 0..<1000 { if !bookAI.book.isBusy { break }; try await Task.sleep(for: .milliseconds(2)) }
+        precondition(bookAI.book.document != nil)
+        bookAI.book.summarizeSelection()
+        await wait(root.appendingPathComponent("book-1"))
+        bookAI.book.cancel()
+        bookAI.book.summarizeSelection()
+        await wait(root.appendingPathComponent("book-2"))
         let started = Date()
         await controller.shutdown()
         await ocr.shutdown()
         await media.shutdown()
+        await extraction.shutdown()
+        await bookAI.shutdown()
         await controller.shutdown() // Idempotent.
         controller.model.accept(capture)
         controller.readScreen()
@@ -65,7 +86,7 @@ import AppKit
         precondition(!FileManager.default.fileExists(atPath: root.appendingPathComponent("capture-3").path))
         let finished = try FileManager.default.contentsOfDirectory(atPath: root.path).filter { $0.hasPrefix("capture-finished-") }
         precondition(finished.count == 2, "Shutdown must drain replaced capture continuations, not only the current generation")
-        print("PASS production shutdown contract, retired work, capture injection, admission closed")
+        print("PASS production shutdown contract, retired capture/book extraction/provider work, admission closed")
         #endif
         // Parent exits now; external verifier checks owned launchers, descendants and private files.
     }
@@ -75,5 +96,11 @@ import AppKit
             try? await Task.sleep(for: .milliseconds(5))
         }
         fatalError("Synthetic launcher did not start: \(url.path)")
+    }
+}
+
+private struct ShutdownBookExtractor: ReaderBookExtracting {
+    func extract(url: URL) async throws -> ReaderBookDocument {
+        .init(schemaVersion: 1, format: .epub, title: "Synthetic shutdown", sections: [.init(id: 1, title: "Fixture")], units: [.init(id: 1, sectionID: 1, locator: "Section 1", pageNumber: nil)], sources: [.init(id: 1, unitID: 1, text: "Synthetic source only.")])
     }
 }

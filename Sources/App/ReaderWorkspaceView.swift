@@ -1,0 +1,40 @@
+import SwiftUI
+
+struct ReaderWorkspaceView: View {
+    @ObservedObject var reader: ReaderModel
+    @ObservedObject var library: ReaderLibraryModel
+    @ObservedObject var book: ReaderBookModel
+    @ObservedObject var books: ReaderBookLibraryModel
+    var onBook: () -> Void = {}
+    var onSelection: () -> Void = {}
+    var onClipboard: () -> Void = {}
+    var onScreen: () -> Void = {}
+    var onVideo: () -> Void = {}
+    var onMediaFile: () -> Void = {}
+    var onNext: () -> Void = {}
+    var onCancel: () -> Void = {}
+    var onClose: () -> Void = {}
+    var onRetry: (() -> Void)? = nil
+    var onSummarizeSelection: (() -> Void)? = nil
+    var onSummarizeBook: (() -> Void)? = nil
+    @State var showingBook = false
+    var body: some View {
+        Group {
+            if books.isPresented {
+                ReaderBookLibraryView(model: books, book: book, externalBusy: reader.isBusy,
+                    onReader: { books.dismiss() }, onReadings: { books.dismiss(); library.show(); showingBook = false },
+                    onOpen: { showingBook = true }, onClose: onClose)
+            } else if showingBook {
+                ReaderBookView(model: book, library: books, onChoose: onBook,
+                    onBack: { book.cancel(); showingBook = false }, onLibrary: { books.show() }, onClose: onClose, externalBusy: reader.isBusy, onSummarizeSelection: onSummarizeSelection, onSummarizeBook: onSummarizeBook)
+            } else {
+                ReaderView(model: reader, library: library, onSelection: onSelection, onClipboard: onClipboard,
+                    onScreen: onScreen, onVideo: onVideo, onMediaFile: onMediaFile, onNext: onNext,
+                    onCancel: onCancel, onClose: onClose, onBook: { showingBook = true; onBook() },
+                    onBooksLibrary: { library.dismiss(); showingBook = true; books.show() }, externalBusy: book.isBusy, onRetry: onRetry)
+            }
+        }.onChange(of: reader.revision) { _, _ in
+            if reader.isBusy { showingBook = false; books.dismiss() }
+        }
+    }
+}

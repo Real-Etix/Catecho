@@ -1,0 +1,165 @@
+import SwiftUI
+
+struct ReaderBookView: View {
+    @ObservedObject var model: ReaderBookModel
+    @ObservedObject var library: ReaderBookLibraryModel
+    var onChoose: () -> Void = {}
+    var onBack: () -> Void = {}
+    var onLibrary: () -> Void = {}
+    var onClose: () -> Void = {}
+    var externalBusy = false
+    var onSummarizeSelection: (() -> Void)? = nil
+    var onSummarizeBook: (() -> Void)? = nil
+    @MainActor func summarizeSelectionIfAvailable() {
+        guard !externalBusy, !model.isBusy else { return }
+        if let onSummarizeSelection { onSummarizeSelection() } else { model.summarizeSelection() }
+    }
+    @MainActor func summarizeBookIfAvailable() {
+        guard !externalBusy, !model.isBusy else { return }
+        if let onSummarizeBook { onSummarizeBook() } else { model.summarizeBook() }
+    }
+    @State private var firstPage = "1"
+    @State private var lastPage = "1"
+    @State private var sourcesExpanded = false
+    @State private var missingExpanded = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Button(action: onBack) { Label("Reader", systemImage: "chevron.left") }.keyboardShortcut("[", modifiers: .command)
+                Spacer()
+                Text("Book Reader").font(.system(size: 19, weight: .semibold, design: .serif))
+                Spacer()
+                Button("Library", action: onLibrary).keyboardShortcut("l", modifiers: .command)
+                Button(action: onClose) { Image(systemName: "xmark").frame(width: 18, height: 22) }
+                    .accessibilityLabel("Close reader").keyboardShortcut(.escape, modifiers: [])
+            }
+            HStack {
+                Button("Book…", action: onChoose).disabled(model.isBusy || externalBusy)
+                Spacer()
+                Picker("Output", selection: Binding(get: { model.language }, set: { model.changeLanguage($0) })) {
+                    Text("Source language").tag("source"); Text("English").tag("en")
+                    Text("简体中文").tag("zh-Hans"); Text("繁體中文").tag("zh-Hant")
+                }.frame(width: 230).disabled(model.isImporting)
+            }
+            if externalBusy { Text("Finish or cancel the current reading before summarizing a book.").font(.system(size: 12)) }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    if let document = model.document {
+                        Text(document.title).font(.system(size: 22, weight: .semibold, design: .serif)).fixedSize(horizontal: false, vertical: true)
+                        coverage(document)
+                        scope(document)
+                        if let whole = model.bookPlan {
+                            Text("Whole book: \(document.sources.count) extracted passages · up to \(whole.estimatedRequests) AI requests").font(.system(size: 11))
+                        }
+                        if let error = model.bookPreflightError { Text("Whole book: " + error).font(.system(size: 11)) }
+                        if let estimate = model.estimate, model.selectedUnitIDs != document.units.map(\.id) {
+                            Text("Selected: \(model.selectionTitle) · \(model.selectedSources.count) extracted passages · up to \(estimate) AI request\(estimate == 1 ? "" : "s")")
+                                .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+                        } else if let error = model.preflightError { Text(error).font(.system(size: 12)) }
+                    }
+                    if model.isBusy {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack { ProgressView().controlSize(.small); Text(model.isImporting ? "Extracting local text…" : model.progress?.stage ?? "Preparing summary…").font(.system(size: 13)); Spacer(); Button("Cancel") { model.cancel() } }
+                            if let progress = model.progress { Text("\(progress.completedRequests) of up to \(progress.estimatedRequests) requests").font(.system(size: 12)) }
+                            Text(model.isImporting ? "Local extraction only. AI starts when you choose Summarize." : "Only the selected extracted text and section notes are sent to Codex.").font(.system(size: 12))
+                        }.padding(10).background(Color(red: 0.86, green: 0.89, blue: 0.80), in: RoundedRectangle(cornerRadius: 6))
+                    }
+                    if let error = model.error {
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text(error).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
+                            if model.document != nil { Button("Retry summary", action: summarizeSelectionIfAvailable).disabled(model.isBusy || externalBusy) }
+                            else { Button("Choose book again…", action: onChoose) }
+                        }
+                    }
+                    if let result = model.result, let document = model.document {
+                        resultView(result, document: document)
+                    } else if model.document == nil && !model.isBusy && model.error == nil {
+                        Text("Make room for a book.").font(.system(size: 25, design: .serif)).padding(.top, 24)
+                        Text("Choose a PDF or EPUB, inspect its extracted text, then summarize a chapter, page range, or book.").font(.system(size: 14)).lineSpacing(4)
+                        Text("Import is local. Summarize and Save are separate choices. Image-only pages, diagrams and formulas may have no readable text.").font(.system(size: 12)).lineSpacing(3)
+                    }
+                    if model.document != nil {
+                        Divider()
+                        DisclosureGroup("Original extracted passages", isExpanded: $sourcesExpanded) {
+                            if sourcesExpanded {
+                                LazyVStack(alignment: .leading, spacing: 14) {
+                                    ForEach(model.selectedSources) { source in
+                                        VStack(alignment: .leading, spacing: 5) {
+                                            Text("[\(source.id)] " + (model.document?.units[source.unitID - 1].locator ?? "")).font(.system(size: 11, weight: .semibold))
+                                            Text(source.text).font(.system(size: 13)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+                                        }
+                                    }
+                                }.padding(.top, 8)
+                            }
+                        }.font(.system(size: 13, weight: .semibold))
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8).textSelection(.enabled)
+            }
+            Divider()
+            if let feedback = library.feedback(for: model) { Text(feedback).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true) }
+            HStack {
+                if model.result != nil { Button("Save") { library.save(book: model) }.keyboardShortcut("s", modifiers: .command).disabled(library.isBusy || model.isBusy || externalBusy) }
+                Spacer()
+                Button(model.result?.isComplete == false && !model.restoredPartial ? "Retry selection" : "Summarize selection", action: summarizeSelectionIfAvailable).disabled(model.isBusy || externalBusy || model.estimate == nil)
+                Button("Summarize book", action: summarizeBookIfAvailable).disabled(model.isBusy || externalBusy || model.bookPlan == nil)
+            }.controlSize(.small)
+        }.padding(20).frame(width: 470, height: 650)
+            .foregroundStyle(Color.radioInk).background(Color.radioCream)
+            .tint(Color(red: 0.27, green: 0.36, blue: 0.25)).preferredColorScheme(.light)
+            .onChange(of: model.document?.id) { _, _ in firstPage = "1"; lastPage = String(model.document?.units.count ?? 1); sourcesExpanded = false }
+    }
+    @ViewBuilder private func coverage(_ document: ReaderBookDocument) -> some View {
+        let readable = document.units.count - document.unreadableUnitIDs.count
+        Text("\(document.format.rawValue.uppercased()) · \(readable) of \(document.units.count) \(document.format == .pdf ? "physical pages" : "sections") contain extracted text")
+            .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+        if !model.missingLocations.isEmpty {
+            DisclosureGroup("Missing readable text: \(model.missingLocations.count) location(s)", isExpanded: $missingExpanded) {
+                if missingExpanded { LazyVStack(alignment: .leading, spacing: 5) { ForEach(Array(model.missingLocations.enumerated()), id: \.offset) { _, locator in Text(locator).font(.system(size: 12)) } } }
+            }.font(.system(size: 12))
+        }
+        Text("Extracted text only · images and diagrams are excluded.").font(.system(size: 11)).foregroundStyle(Color.radioInk.opacity(0.8))
+    }
+    @ViewBuilder private func scope(_ document: ReaderBookDocument) -> some View {
+        if document.format == .epub {
+            Picker("Chapter", selection: Binding(get: {
+                model.selectedUnitIDs == document.units.map(\.id) ? 0 : document.units.first(where: { model.selectedUnitIDs.contains($0.id) })?.sectionID ?? 0
+            }, set: { if $0 == 0 { model.selectBook() } else { model.selectSection($0) } })) {
+                Text("Whole book").tag(0)
+                ForEach(document.sections) { section in Text(section.title).tag(section.id) }
+            }.disabled(model.isImporting)
+        } else {
+            HStack {
+                Text("Physical pages").font(.system(size: 12))
+                TextField("First", text: $firstPage).frame(width: 42).accessibilityLabel("First physical page")
+                Text("to").font(.system(size: 12))
+                TextField("Last", text: $lastPage).frame(width: 42).accessibilityLabel("Last physical page")
+                Button("Use range") { model.selectPages(first: Int(firstPage) ?? 0, last: Int(lastPage) ?? 0) }
+                Button("All") { model.selectBook(); firstPage = "1"; lastPage = String(document.units.count) }
+            }.textFieldStyle(.roundedBorder).controlSize(.small)
+        }
+    }
+    @ViewBuilder private func resultView(_ result: ReaderBookResult, document: ReaderBookDocument) -> some View {
+        Text(result.isComplete ? (document.unreadableUnitIDs.contains(where: { result.unitIDs.contains($0) }) ? "Summary complete · extraction incomplete" : "Summary complete") : "Partial summary · completed sections only")
+            .font(.system(size: 12, weight: .semibold))
+        if model.restoredPartial { Text("Saved partial result. Choose Summarize selection for a fresh summary from retained text; session retry cache is unavailable after reopening.").font(.system(size: 12)) }
+        if let overview = result.overview {
+            Text("Overview").font(.system(size: 14, weight: .semibold))
+            Text("Synthesized from extracted sections.").font(.system(size: 11))
+            note(overview)
+        }
+        ForEach(result.chunks, id: \.chunk.id) { chunk in
+            DisclosureGroup(chunkTitle(chunk, document: document)) { note(chunk.summary).padding(.top, 6) }
+                .font(.system(size: 13, weight: .semibold))
+        }
+    }
+    private func chunkTitle(_ chunk: ReaderBookChunkResult, document: ReaderBookDocument) -> String {
+        let locators = chunk.chunk.sourceIDs.map { document.units[document.sources[$0 - 1].unitID - 1].locator }
+        return locators.first == locators.last ? locators.first ?? "Extracted section" : "\(locators.first ?? "") — \(locators.last ?? "")"
+    }
+    @ViewBuilder private func note(_ summary: ReaderSummary) -> some View {
+        Text(summary.tldr).font(.system(size: 17, design: .serif)).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
+        ForEach(Array(summary.points.enumerated()), id: \.offset) { _, point in
+            Text(point.text + " [" + point.sourceIDs.map(String.init).joined(separator: ", ") + "]").font(.system(size: 13)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}

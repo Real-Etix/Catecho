@@ -12,11 +12,19 @@ struct ReaderView: View {
     var onNext: () -> Void = {}
     var onCancel: () -> Void = {}
     var onClose: () -> Void = {}
+    var onBook: () -> Void = {}
+    var onBooksLibrary: () -> Void = {}
+    var externalBusy = false
+    var onRetry: (() -> Void)? = nil
     private let sage = Color(red: 0.86, green: 0.89, blue: 0.80)
     var libraryFeedback: String? { library.error ?? library.status(for: model) }
+    @MainActor func retryIfAvailable() {
+        guard !externalBusy, !model.isBusy else { return }
+        if let onRetry { onRetry() } else { model.retry() }
+    }
     var body: some View {
         Group {
-            if library.isPresented { ReaderLibraryView(model: library, reader: model, onClose: onClose) }
+            if library.isPresented { ReaderLibraryView(model: library, reader: model, onClose: onClose, onBooks: onBooksLibrary, externalBusy: externalBusy) }
             else { readerContent }
         }
     }
@@ -33,11 +41,12 @@ struct ReaderView: View {
                 Button("Selection", action: onSelection).help("Read selected text · ⌘⌥R")
                 Button("Clipboard", action: onClipboard)
                 Button("Screen Area", action: onScreen)
-            }.disabled(model.isBusy).padding(.bottom, 12)
+            }.disabled(model.isBusy || externalBusy).padding(.bottom, 12)
             HStack(spacing: 8) {
+                Button("Book…", action: onBook)
                 Button("Video link…", action: onVideo)
                 Button("Audio / video file…", action: onMediaFile)
-            }.disabled(model.isBusy).padding(.bottom, 12)
+            }.disabled(model.isBusy || externalBusy).padding(.bottom, 12)
             HStack {
                 Text(model.document?.capture.kind.rawValue.capitalized ?? (model.isPreparingMedia ? "Media transcript" : "Choose an excerpt"))
                     .font(.system(size: 11, weight: .semibold)).textCase(.uppercase)
@@ -47,7 +56,7 @@ struct ReaderView: View {
                     Text("English").tag("en")
                     Text("简体中文").tag("zh-Hans")
                     Text("繁體中文").tag("zh-Hant")
-                }.frame(width: 195).disabled(model.isBusy)
+                }.frame(width: 195).disabled(model.isBusy || externalBusy)
             }.padding(10).background(sage, in: RoundedRectangle(cornerRadius: 6))
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
@@ -64,7 +73,7 @@ struct ReaderView: View {
                     }
                     if let error = model.error {
                         Text(error).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
-                        if model.canRetry { Button("Retry") { model.retry() } }
+                        if model.canRetry { Button("Retry", action: retryIfAvailable).disabled(model.isBusy || externalBusy) }
                     }
                     if let summary = model.summary {
                         Text("TLDR").font(.system(size: 11, weight: .bold)).padding(.top, 2)
@@ -109,12 +118,12 @@ struct ReaderView: View {
                 if model.summary != nil {
                     Button("Save") { library.save(reader: model) }.disabled(library.isBusy || model.isBusy).keyboardShortcut("s", modifiers: .command)
                     Button("Copy summary") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(model.copyText, forType: .string) }
-                    Button("Retry") { model.retry() }
+                    Button("Retry", action: retryIfAvailable).disabled(model.isBusy || externalBusy)
                 } else if model.canRetry && !model.isBusy && model.error == nil {
-                    Button(model.document == nil ? "Retry transcript" : "Summarize") { model.retry() }
+                    Button(model.document == nil ? "Retry transcript" : "Summarize", action: retryIfAvailable).disabled(externalBusy)
                 }
                 Spacer()
-                if model.pendingCount > 0 { Button("Next capture (\(model.pendingCount))", action: onNext).disabled(model.isBusy) }
+                if model.pendingCount > 0 { Button("Next capture (\(model.pendingCount))", action: onNext).disabled(model.isBusy || externalBusy) }
             }.padding(.top, 12).frame(minHeight: 30)
         }
         .padding(20).frame(width: 470, height: 650)

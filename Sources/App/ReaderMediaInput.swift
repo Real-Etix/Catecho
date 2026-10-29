@@ -19,7 +19,7 @@ import UniformTypeIdentifiers
         alert.window.initialFirstResponder = field
         return alert.runModal() == .alertFirstButtonReturn ? field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) : nil
     }
-    private static func ensureEditingMenu() {
+    static func ensureEditingMenu() {
         // This accessory app has no nib-provided main menu. Standard editing
         // shortcuts need menu actions routed to the active field editor.
         let menu = NSApp.mainMenu ?? NSMenu()

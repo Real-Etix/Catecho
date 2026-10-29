@@ -10,11 +10,15 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
 @MainActor final class ReaderController: NSObject {
     let model: ReaderModel
     let library: ReaderLibraryModel
+    let book: ReaderBookModel
+    let books: ReaderBookLibraryModel
+    let integrationEnabled: Bool
+    private let syntheticCaptureEnabled: Bool
     private var panel: NSPanel?
     private var lastExternalPID: pid_t?
     private var activationObserver: NSObjectProtocol?
     private var timer: Timer?
-    private let inbox = ReaderInbox()
+    private let inbox: ReaderInbox?
     private var inboxArrival = ReaderInboxArrival()
     private var pendingArrivalReveal = false
     private let captureWork = ReaderOwnedWork()
@@ -27,21 +31,38 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
         self.init(provider: nil)
     }
     init(provider: (any ReaderSummarizing)?,
-         captureScreen: @escaping @MainActor () async throws -> ReaderCapture? = { try await ReaderNativeCapture.screenRegion() },
+         captureScreen: (@MainActor () async throws -> ReaderCapture?)? = nil,
          integrationEnabled: Bool = true,
-         libraryStore: (any ReaderLibraryStoring)? = nil) {
-        self.captureScreen = captureScreen
+         libraryStore: (any ReaderLibraryStoring)? = nil,
+         bookExtractor: (any ReaderBookExtracting)? = nil,
+         bookProvider: (any ReaderBookGenerating)? = nil,
+         bookStore: (any ReaderBookStoring)? = nil) {
+        self.integrationEnabled = integrationEnabled
+        self.syntheticCaptureEnabled = captureScreen != nil
+        self.captureScreen = captureScreen ?? { try await ReaderNativeCapture.screenRegion() }
+        self.inbox = integrationEnabled ? ReaderInbox() : nil
         if let libraryStore { library = ReaderLibraryModel(store: libraryStore) }
         else if integrationEnabled {
             let root = FileManager.default.homeDirectoryForCurrentUser
                 .appendingPathComponent("Library/Application Support/CatechoReader/Library", isDirectory: true)
             library = ReaderLibraryModel(store: ReaderLibraryStore(root: root))
         } else { library = ReaderLibraryModel(store: ReaderMemoryLibraryStore()) }
-        let candidates = [FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/codex").path, "/opt/homebrew/bin/codex", "/usr/local/bin/codex", "/Applications/Codex.app/Contents/Resources/codex"]
+        if let bookStore { books = ReaderBookLibraryModel(store: bookStore) }
+        else if integrationEnabled {
+            let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/CatechoReader/Books", isDirectory: true)
+            books = ReaderBookLibraryModel(store: ReaderBookStore(root: root))
+        } else { books = ReaderBookLibraryModel(store: ReaderMemoryBookStore()) }
+        let candidates = integrationEnabled ? [FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/codex").path, "/opt/homebrew/bin/codex", "/usr/local/bin/codex", "/Applications/Codex.app/Contents/Resources/codex"] : []
         if let provider { model = ReaderModel(provider: provider) }
         else if let path = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) {
             model = ReaderModel(provider: ReaderCodex(executableURL: URL(fileURLWithPath: path), timeout: 90))
         } else { model = ReaderModel(provider: ReaderUnavailableProvider()) }
+        let resolvedBookProvider: any ReaderBookGenerating
+        if let bookProvider { resolvedBookProvider = bookProvider }
+        else if let path = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) {
+            resolvedBookProvider = ReaderBookCodex(executableURL: URL(fileURLWithPath: path))
+        } else { resolvedBookProvider = ReaderUnavailableBookProvider() }
+        book = ReaderBookModel(extractor: bookExtractor ?? ReaderBookImporter(executableURL: URL(fileURLWithPath: CommandLine.arguments[0])), provider: resolvedBookProvider)
         super.init()
         guard integrationEnabled else { return }
         remember(NSWorkspace.shared.frontmostApplication)
@@ -57,24 +78,47 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
     }
     func show() {
         guard !captureWork.isShuttingDown else { return }
+        ReaderMediaInput.ensureEditingMenu()
         if panel == nil {
             let panel = ReaderPanel(contentRect: CGRect(x: 0, y: 0, width: 470, height: 650), styleMask: [.titled, .closable, .utilityWindow], backing: .buffered, defer: false)
             panel.title = "Catecho Reader"; panel.level = .floating
             panel.isReleasedWhenClosed = false; panel.hidesOnDeactivate = false
-            panel.contentView = NSHostingView(rootView: ReaderView(model: model, library: library,
+            panel.contentView = NSHostingView(rootView: ReaderWorkspaceView(reader: model, library: library, book: book, books: books,
+                onBook: { [weak self] in self?.readBook() },
                 onSelection: { [weak self] in self?.readSelection() }, onClipboard: { [weak self] in self?.readClipboard() },
                 onScreen: { [weak self] in self?.readScreen() },
                 onVideo: { [weak self] in self?.readVideo() }, onMediaFile: { [weak self] in self?.readMediaFile() }, onNext: { [weak self] in self?.next() },
-                onCancel: { [weak self] in self?.cancel() }, onClose: { [weak self] in self?.hide() }))
+                onCancel: { [weak self] in self?.cancel() }, onClose: { [weak self] in self?.hide() },
+                onRetry: { [weak self] in self?.retryReading() },
+                onSummarizeSelection: { [weak self] in self?.summarizeBookSelection() },
+                onSummarizeBook: { [weak self] in self?.summarizeWholeBook() }))
             panel.center(); self.panel = panel
         }
         panel?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
     }
-    func hide() { library.dismiss(); panel?.orderOut(nil) }
+    func hide() { library.dismiss(); books.dismiss(); panel?.orderOut(nil) }
+    var isBookBusy: Bool { book.isBusy }
+    func readBook() {
+        guard integrationEnabled, !captureWork.isShuttingDown, !model.isBusy, !capturing, !book.isBusy else { return }
+        book.importBook(ReaderBookInput.choose())
+    }
+    func nextCapture() { next() }
+    func retryReading() {
+        guard !captureWork.isShuttingDown, !book.isBusy, !capturing, !model.isBusy else { return }
+        model.retry()
+    }
+    func summarizeBookSelection() {
+        guard !captureWork.isShuttingDown, !capturing, !model.isBusy, !book.isBusy else { return }
+        book.summarizeSelection()
+    }
+    func summarizeWholeBook() {
+        guard !captureWork.isShuttingDown, !capturing, !model.isBusy, !book.isBusy else { return }
+        book.summarizeBook()
+    }
     var isKey: Bool { panel?.isKeyWindow == true }
     private func prepareCapture() { cancel(); library.dismiss(); model.notice = nil }
     func readSelection() {
-        guard !captureWork.isShuttingDown else { return }
+        guard integrationEnabled, !book.isBusy, !captureWork.isShuttingDown else { return }
         prepareCapture()
         remember(NSWorkspace.shared.frontmostApplication)
         do { let capture = try ReaderNativeCapture.selection(pid: lastExternalPID); model.accept(capture) }
@@ -82,18 +126,18 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
         show()
     }
     func readClipboard() {
-        guard !captureWork.isShuttingDown else { return }
+        guard integrationEnabled, !book.isBusy, !captureWork.isShuttingDown else { return }
         prepareCapture()
         do { model.accept(try ReaderNativeCapture.clipboard()) }
         catch { model.showError(error.localizedDescription) }
         show()
     }
     func readVideo() {
-        guard !captureWork.isShuttingDown, !model.isBusy, let value = ReaderMediaInput.videoLink() else { return }
+        guard integrationEnabled, !book.isBusy, !captureWork.isShuttingDown, !model.isBusy, let value = ReaderMediaInput.videoLink() else { return }
         startMedia(ReaderMediaRequest(schemaVersion: 1, kind: "url", value: value))
     }
     func readMediaFile() {
-        guard !captureWork.isShuttingDown, !model.isBusy, let url = ReaderMediaInput.localFile() else { return }
+        guard integrationEnabled, !book.isBusy, !captureWork.isShuttingDown, !model.isBusy, let url = ReaderMediaInput.localFile() else { return }
         startMedia(ReaderMediaRequest(schemaVersion: 1, kind: "file", value: url.path))
     }
     private func startMedia(_ request: ReaderMediaRequest) {
@@ -105,7 +149,7 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
         show()
     }
     func readScreen() {
-        guard !captureWork.isShuttingDown else { return }
+        guard (integrationEnabled || syntheticCaptureEnabled), !book.isBusy, !captureWork.isShuttingDown else { return }
         prepareCapture(); panel?.orderOut(nil)
         capturing = true
         let id = captureID
@@ -125,7 +169,7 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
     }
     func cancel() { captureID = UUID(); captureWork.cancel(); capturing = false; model.cancel() }
     private func pollInbox() {
-        guard !captureWork.isShuttingDown else { return }
+        guard let inbox, !book.isBusy, !captureWork.isShuttingDown else { return }
         do {
             model.pendingCount = try inbox.pendingCount()
             if inboxArrival.observe(model.pendingCount) { pendingArrivalReveal = true }
@@ -137,7 +181,7 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
         } catch { model.notice = "A browser capture could not be opened: \(error.localizedDescription)" }
     }
     private func next() {
-        guard !captureWork.isShuttingDown, !model.isBusy && !capturing else { return }
+        guard let inbox, !book.isBusy, !captureWork.isShuttingDown, !model.isBusy && !capturing else { return }
         do {
             if let capture = try inbox.dequeue() { model.accept(capture); show() }
             model.pendingCount = try inbox.pendingCount()
@@ -159,6 +203,8 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
     func stop() {
         model.beginShutdown()
         library.beginShutdown()
+        book.beginShutdown()
+        books.beginShutdown()
         captureWork.beginShutdown()
         cancel(); timer?.invalidate(); timer = nil
         if let activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(activationObserver) }
@@ -171,9 +217,19 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
         // actor so capture/model continuations can finish without deadlocking.
         async let inference: Void = model.shutdown()
         async let libraryWork: Void = library.shutdown()
+        async let bookWork: Void = book.shutdown()
+        async let bookLibraryWork: Void = books.shutdown()
         await captureWork.shutdown()
         await inference
         await libraryWork
+        await bookWork
+        await bookLibraryWork
     }
 }
 private final class ReaderPanel: NSPanel { override var canBecomeKey: Bool { true } }
+
+private struct ReaderUnavailableBookProvider: ReaderBookGenerating {
+    func summarize(prompt: ReaderBookPrompt, language: String) async throws -> ReaderSummary {
+        throw ReaderError("Codex CLI was not found. Install it and sign in, then reopen Catecho.")
+    }
+}
