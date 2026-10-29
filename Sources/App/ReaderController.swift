@@ -91,7 +91,8 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
                 onCancel: { [weak self] in self?.cancel() }, onClose: { [weak self] in self?.hide() },
                 onRetry: { [weak self] in self?.retryReading() },
                 onSummarizeSelection: { [weak self] in self?.summarizeBookSelection() },
-                onSummarizeBook: { [weak self] in self?.summarizeWholeBook() }))
+                onSummarizeBook: { [weak self] in self?.summarizeWholeBook() },
+                onOpenBook: { [weak self] item in self?.openSavedBook(item) ?? false }))
             panel.center(); self.panel = panel
         }
         panel?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
@@ -114,6 +115,10 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
     func summarizeWholeBook() {
         guard !captureWork.isShuttingDown, !capturing, !model.isBusy, !book.isBusy else { return }
         book.summarizeBook()
+    }
+    @discardableResult func openSavedBook(_ item: ReaderBookLibraryItem) -> Bool {
+        guard !captureWork.isShuttingDown, !capturing, !model.isBusy, !book.isBusy, !books.isBusy else { return false }
+        return books.open(item, book: book)
     }
     var isKey: Bool { panel?.isKeyWindow == true }
     private func prepareCapture() { cancel(); library.dismiss(); model.notice = nil }

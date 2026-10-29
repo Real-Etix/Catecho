@@ -131,6 +131,7 @@ actor PendingBookCapture {
         try await queuedCacheInvalidation()
         try await removalFeedback()
         try await captureBookAdmission()
+        try await pdfDraftRestoration()
         let controller = ReaderController(provider: nil, integrationEnabled: false, bookExtractor: extractor, bookProvider: provider)
         precondition(!controller.integrationEnabled)
         controller.readSelection(); controller.readClipboard(); controller.readScreen(); controller.readVideo(); controller.readMediaFile(); controller.nextCapture()
@@ -263,14 +264,53 @@ actor PendingBookCapture {
             bookExtractor: BookExtractor(fixture), bookProvider: provider)
         controller.book.importBook(URL(fileURLWithPath: "/fixture.epub")); await until { !controller.book.isBusy }
         controller.book.selectSection(2)
+        let plan = try ReaderBookPlan.make(document: fixture, unitIDs: [1])
+        let note = ReaderSummary(tldr: "Saved search", points: [.init(text: "Original source", sourceIDs: [1])])
+        let savedResult = ReaderBookResult(schemaVersion: 1, documentID: fixture.id, unitIDs: [1], language: "en", chunks: [.init(chunk: plan.chunks[0], summary: note)], overview: note)
+        let saved = try ReaderBookLibraryItem(document: fixture, result: savedResult)
         controller.readScreen(); await until { await capture.started() }
+        let revision = controller.book.revision
+        precondition(!controller.openSavedBook(saved), "Saved-book Open must reject an outstanding selector")
+        precondition(controller.book.revision == revision && controller.book.result == nil && controller.book.selectedUnitIDs == [2] && controller.book.document?.id == fixture.id, "Rejected Open must preserve current book source/result/revision")
         controller.summarizeBookSelection(); controller.summarizeWholeBook()
         precondition(!controller.book.isBusy && controller.book.selectedUnitIDs == [2], "Book actions must reject an outstanding selector before changing scope or starting inference")
         let calls = await provider.count(); precondition(calls == 0)
-        controller.cancel(); await capture.finish(); await controller.shutdown()
+        controller.cancel(); await capture.finish()
+        precondition(controller.openSavedBook(saved), "Open is admitted after explicit capture cancellation")
+        precondition(controller.book.selectedUnitIDs == [1] && controller.book.result?.overview?.tldr == "Saved search")
+        await controller.shutdown()
+        let restoredRevision = controller.book.revision
+        precondition(!controller.openSavedBook(saved) && controller.book.revision == restoredRevision, "Closing controller rejects Open without replacing current results")
         controller.summarizeBookSelection(); controller.summarizeWholeBook()
         precondition(!controller.book.isBusy)
-        print("PASS capture-to-book summary admission and shutdown closure guard")
+        print("PASS capture-to-book summary/Open admission preserves source/result/revision, and shutdown closes actions")
+    }
+    @MainActor static func pdfDraftRestoration() async throws {
+        let pdf = ReaderBookDocument(schemaVersion: 1, format: .pdf, title: "Synthetic selected PDF", sections: [.init(id: 1, title: "Pages")], units: (1...3).map { .init(id: $0, sectionID: 1, locator: "Page \($0)", pageNumber: $0) }, sources: [.init(id: 1, unitID: 1, text: "First page"), .init(id: 2, unitID: 2, text: "Second page\n    code"), .init(id: 3, unitID: 3, text: "Third page")])
+        let model = ReaderBookModel(extractor: BookExtractor(pdf), provider: BookProvider())
+        model.importBook(URL(fileURLWithPath: "/fixture.pdf")); await until { !model.isBusy }
+        model.selectPages(first: 2, last: 2)
+        let imported = ReaderBookPageRangeDraft(book: model)
+        precondition(imported.firstPage == "2" && imported.lastPage == "2")
+        // A newly mounted Reader or a return from Library uses this same initializer.
+        let readerRemount = ReaderBookPageRangeDraft(book: model), libraryRemount = ReaderBookPageRangeDraft(book: model)
+        precondition(readerRemount == imported && libraryRemount == imported)
+        let identity = model.documentIdentity, documentRevision = model.documentRevision
+        var unapplied = imported; unapplied.firstPage = "3"
+        model.changeLanguage("en")
+        precondition(model.documentIdentity == identity && model.documentRevision == documentRevision && unapplied.firstPage == "3", "Unrelated updates must not reset draft hooks or recalculate identity")
+        model.summarizeSelection(); await until { !model.isBusy }
+        precondition(model.documentIdentity == identity && model.documentRevision == documentRevision)
+        let saved = try ReaderBookLibraryItem(document: pdf, result: model.result!)
+        let restored = ReaderBookModel(extractor: BookExtractor(pdf), provider: BookProvider())
+        try restored.restore(document: saved.document, result: saved.result)
+        precondition(ReaderBookPageRangeDraft(book: restored) == imported && restored.documentIdentity == identity)
+        let previousRestore = restored.documentRevision
+        try restored.restore(document: saved.document, result: saved.result)
+        precondition(restored.documentRevision != previousRestore && ReaderBookPageRangeDraft(book: restored) == imported, "Restoring the same identity still refreshes draft selection")
+        precondition(restored.result?.chunks[0].summary.points[0].sourceIDs == [2] && restored.document?.sources[1].text == "Second page\n    code")
+        await restored.shutdown(); await model.shutdown()
+        print("PASS imported/saved PDF range survives Reader/Library remount, cached identity stays stable during summary, and original references remain intact")
     }
     @MainActor static func spin() async { for _ in 0..<30 { await Task.yield() } }
     @MainActor static func until(_ predicate: () async -> Bool) async {

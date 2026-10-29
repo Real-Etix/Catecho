@@ -106,7 +106,13 @@ struct ReaderBookView: View {
         }.padding(20).frame(width: 470, height: 650)
             .foregroundStyle(Color.radioInk).background(Color.radioCream)
             .tint(Color(red: 0.27, green: 0.36, blue: 0.25)).preferredColorScheme(.light)
-            .onChange(of: model.document?.id) { _, _ in firstPage = "1"; lastPage = String(model.document?.units.count ?? 1); sourcesExpanded = false }
+            .onAppear(perform: restorePageDraft)
+            .onChange(of: model.documentRevision) { _, _ in restorePageDraft(); sourcesExpanded = false }
+            .onChange(of: model.selectedUnitIDs) { _, ids in if !ids.isEmpty { restorePageDraft() } }
+    }
+    @MainActor private func restorePageDraft() {
+        let draft = ReaderBookPageRangeDraft(book: model)
+        firstPage = draft.firstPage; lastPage = draft.lastPage
     }
     @ViewBuilder private func coverage(_ document: ReaderBookDocument) -> some View {
         let readable = document.units.count - document.unreadableUnitIDs.count
@@ -161,5 +167,17 @@ struct ReaderBookView: View {
         ForEach(Array(summary.points.enumerated()), id: \.offset) { _, point in
             Text(point.text + " [" + point.sourceIDs.map(String.init).joined(separator: ", ") + "]").font(.system(size: 13)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
         }
+    }
+}
+
+// Page fields are drafts until Use range. A remount/restoration initializes them
+// from the retained physical selection; unrelated progress/language updates do not.
+struct ReaderBookPageRangeDraft: Equatable {
+    var firstPage = "1"
+    var lastPage = "1"
+    @MainActor init(book: ReaderBookModel) {
+        guard let document = book.document, document.format == .pdf else { return }
+        firstPage = String(book.selectedUnitIDs.first ?? 1)
+        lastPage = String(book.selectedUnitIDs.last ?? document.units.count)
     }
 }

@@ -17,13 +17,16 @@ struct ReaderWorkspaceView: View {
     var onRetry: (() -> Void)? = nil
     var onSummarizeSelection: (() -> Void)? = nil
     var onSummarizeBook: (() -> Void)? = nil
+    var onOpenBook: ((ReaderBookLibraryItem) -> Bool)? = nil
     @State var showingBook = false
     var body: some View {
         Group {
             if books.isPresented {
                 ReaderBookLibraryView(model: books, book: book, externalBusy: reader.isBusy,
                     onReader: { books.dismiss() }, onReadings: { books.dismiss(); library.show(); showingBook = false },
-                    onOpen: { showingBook = true }, onClose: onClose)
+                    onOpen: { item in
+                        if onOpenBook?(item) ?? false { showingBook = true }
+                    }, onClose: onClose)
             } else if showingBook {
                 ReaderBookView(model: book, library: books, onChoose: onBook,
                     onBack: { book.cancel(); showingBook = false }, onLibrary: { books.show() }, onClose: onClose, externalBusy: reader.isBusy, onSummarizeSelection: onSummarizeSelection, onSummarizeBook: onSummarizeBook)

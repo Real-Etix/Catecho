@@ -108,7 +108,8 @@ extension ReaderBookPreview {
                     guard !controller.book.isBusy, !controller.model.isBusy else { return }
                     controller.book.importBook(ReaderBookInput.choose(directory: directory))
                 }, onClose: { window.orderOut(nil) }, onRetry: { controller.retryReading() },
-                onSummarizeSelection: { controller.summarizeBookSelection() }, onSummarizeBook: { controller.summarizeWholeBook() }, showingBook: true))
+                onSummarizeSelection: { controller.summarizeBookSelection() }, onSummarizeBook: { controller.summarizeWholeBook() },
+                onOpenBook: { controller.openSavedBook($0) }, showingBook: true))
             window.center(); window.makeKeyAndOrderFront(nil); app.activate(ignoringOtherApps: true)
             print("Synthetic fixtures: \(directory.path). Partial-Retry fails once on section 2; Slow-Cancel pauses before section 2.")
             withExtendedLifetime((window, controller, delegate)) { app.run() }

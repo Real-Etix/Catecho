@@ -6,7 +6,7 @@ struct ReaderBookLibraryView: View {
     var externalBusy = false
     var onReader: () -> Void = {}
     var onReadings: () -> Void = {}
-    var onOpen: () -> Void = {}
+    var onOpen: (ReaderBookLibraryItem) -> Void = { _ in }
     var onClose: () -> Void = {}
     @State private var pendingRemoval: ReaderBookLibraryItem?
     @FocusState private var searchFocused: Bool
@@ -36,7 +36,7 @@ struct ReaderBookLibraryView: View {
                         ForEach(model.items) { item in
                             VStack(alignment: .leading, spacing: 8) {
                                 Button {
-                                    if !externalBusy && model.open(item, book: book) { onOpen() }
+                                    if !externalBusy { onOpen(item) }
                                 } label: {
                                     VStack(alignment: .leading, spacing: 5) {
                                         Text(item.document.title).font(.system(size: 17, weight: .semibold, design: .serif)).lineLimit(2)

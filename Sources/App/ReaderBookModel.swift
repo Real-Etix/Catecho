@@ -11,6 +11,8 @@ import Combine
     @Published private(set) var error: String?
     @Published private(set) var progress: ReaderBookProgress?
     @Published private(set) var revision = UUID()
+    @Published private(set) var documentRevision = UUID()
+    var documentIdentity: String { documentID }
     @Published private(set) var restoredPartial = false
     private let extractor: any ReaderBookExtracting
     private let summarizer: ReaderBookSummarizer
@@ -27,7 +29,8 @@ import Combine
     }
     var estimate: Int? { plan?.estimatedRequests }
     private func refreshDocumentPlan() {
-        guard let document else { plan = nil; bookPlan = nil; preflightError = nil; bookPreflightError = nil; return }
+        documentRevision = UUID()
+        guard let document else { documentID = ""; plan = nil; bookPlan = nil; preflightError = nil; bookPreflightError = nil; return }
         documentID = document.id
         do { bookPlan = try ReaderBookPlan.make(validDocument: document, documentID: documentID, unitIDs: document.units.map(\.id)); bookPreflightError = nil }
         catch { bookPlan = nil; bookPreflightError = Self.message(error) }
