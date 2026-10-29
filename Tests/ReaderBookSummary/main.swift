@@ -65,6 +65,7 @@ actor InvalidOnceProvider: ReaderBookGenerating {
 }
 @main struct BookSummaryTests {
     static func main() async throws {
+        try await splitWhitespaceChecks()
         let doc = document(unreadable: true)
         let selection = doc.units.map(\.id)
         let plan = try ReaderBookPlan.make(document: doc, unitIDs: selection)
@@ -190,6 +191,35 @@ actor InvalidOnceProvider: ReaderBookGenerating {
         check(await singleProvider.count() == oldCalls + 2, "Document identity invalidation")
         try await adapterChecks(single)
         print("Book summaries: bounded exact plans, citation validation, hierarchical reduction, partial/resume/cache/cancel, restricted CLI passed")
+    }
+    static func splitWhitespaceChecks() async throws {
+        let original = "x" + String(repeating: " ", count: 16_000) + "y"
+        var builder = ReaderBookBuilder(maximumTextBytes: ReaderBookDocument.maximumTextBytes)
+        try builder.append(original, unitID: 1)
+        check(builder.sources.map(\.id) == [1, 2, 3], "Builder retains all split source IDs")
+        check(builder.sources[1].text == String(repeating: " ", count: 8000), "Interior whitespace-only block is legitimate source data")
+        check(Data(builder.sources.map(\.text).joined().utf8) == Data(original.utf8), "Builder preserves exact source bytes")
+        let split = try ReaderBookDocument(schemaVersion: 1, format: .epub, title: "Split code", sections: [ReaderBookSection(id: 1, title: "Code")], units: [ReaderBookUnit(id: 1, sectionID: 1, locator: "Chapter 1", pageNumber: nil)], sources: builder.sources).validated()
+        let plan = try ReaderBookPlan.make(document: split, unitIDs: [1])
+        check(plan.chunks.flatMap(\.sourceIDs) == [1, 2, 3], "Planner covers split whitespace exactly once")
+        let provider = FakeProvider()
+        let result = try await ReaderBookSummarizer(provider: provider).summarize(document: split, unitIDs: [1], language: "en", onProgress: { _ in })
+        check(result.isComplete && result.chunks.flatMap { $0.chunk.sourceIDs } == [1, 2, 3], "Coordinator completes exact split source coverage")
+        _ = try result.validated(document: split)
+        let requests = await provider.recorded()
+        let items = requests.filter { !$0.isReduction }.flatMap(\.items)
+        check(items.flatMap(\.sourceIDs) == [1, 2, 3], "Provider receives every original source ID")
+        check(Data(items.map(\.text).joined().utf8) == Data(original.utf8), "Provider receives exact original bytes without normalization")
+        for request in requests {
+            let decoded = try JSONDecoder().decode([ReaderBookPromptItem].self, from: request.validatedData())
+            check(decoded.map(\.text) == request.items.map(\.text), "Serialized request preserves split whitespace")
+        }
+        // The document contract accepts nonempty whitespace sources, so preflight
+        // must reject a wholly blank selection while retaining interior pieces.
+        let blank = try document(sections: 1, blocks: 2, text: " \t\n ").validated()
+        rejects { _ = try ReaderBookPlan.make(document: blank, unitIDs: [1]) }
+        rejects { _ = try ReaderBookPrompt(isReduction: false, items: [ReaderBookPromptItem(text: "", sourceIDs: [1])]).validatedData() }
+        rejects { _ = try ReaderBookPrompt(isReduction: true, items: [ReaderBookPromptItem(text: "   ", sourceIDs: [1])]).validatedData() }
     }
     static func adapterChecks(_ doc: ReaderBookDocument) async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

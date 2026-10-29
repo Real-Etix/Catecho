@@ -23,7 +23,7 @@ struct ReaderBookPlan: Sendable {
               zip(unitIDs, unitIDs.dropFirst()).allSatisfy({ $0 < $1 }) else { throw ReaderError("Choose an ordered, nonempty book selection.") }
         let selected = Set(unitIDs)
         let sources = document.sources.filter { selected.contains($0.unitID) }
-        guard !sources.isEmpty else { throw ReaderError("The selected book locations have no readable text.") }
+        guard sources.contains(where: { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else { throw ReaderError("The selected book locations have no readable text.") }
         var chunks: [ReaderBookChunk] = []
         var current: [Int] = [], size = 2, sectionID: Int?, part = 0
         func appendChunk() {
@@ -100,8 +100,10 @@ struct ReaderBookPrompt: Sendable {
 
     func encodedItems() throws -> Data { try ReaderBookEncoding.encode(items) }
     func validatedData() throws -> Data {
+        // A nonblank extracted block may split into whitespace-only code pieces.
+        // Leaves preserve those pieces; reduction notes must still be nonblank.
         guard !items.isEmpty, items.count <= (isReduction ? 4 : 32768),
-              items.allSatisfy({ !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.text.utf8.count <= 8000 && !$0.text.contains("\0") && !$0.sourceIDs.isEmpty && $0.sourceIDs.count <= 32768 && $0.sourceIDs.allSatisfy({ $0 > 0 }) && zip($0.sourceIDs, $0.sourceIDs.dropFirst()).allSatisfy({ $0 < $1 }) }) else { throw ReaderError("The book summary request is invalid or oversized.") }
+              items.allSatisfy({ !$0.text.isEmpty && (!isReduction || !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) && $0.text.utf8.count <= 8000 && !$0.text.contains("\0") && !$0.sourceIDs.isEmpty && $0.sourceIDs.count <= 32768 && $0.sourceIDs.allSatisfy({ $0 > 0 }) && zip($0.sourceIDs, $0.sourceIDs.dropFirst()).allSatisfy({ $0 < $1 }) }) else { throw ReaderError("The book summary request is invalid or oversized.") }
         if !isReduction {
             let ids = items.flatMap(\.sourceIDs)
             guard items.allSatisfy({ $0.sourceIDs.count == 1 }), zip(ids, ids.dropFirst()).allSatisfy({ $0 < $1 }) else { throw ReaderError("Book source IDs must retain original order.") }
