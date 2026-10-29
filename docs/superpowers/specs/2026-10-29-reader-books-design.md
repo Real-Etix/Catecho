@@ -1,6 +1,6 @@
-# Catecho book reading — proposed design
+# Catecho book reading — approved design
 
-Date: 2026-10-29 (Asia/Shanghai). Base `1a804bf`. Status: architecture proposal awaiting user choice; implementation has not started.
+Date: 2026-10-29 (Asia/Shanghai). Base `1a804bf`. Status: user approved Native Catecho books on 2026-10-29; implementation follows the linked task plan.
 
 ## Goal and authorization
 
@@ -14,9 +14,9 @@ The user wants useful knowledge from long books, including algorithm books, in E
 | Integrate a full Open Notebook server | Existing notebooks, many document formats, search and research chat | Separate database/app worker, setup and model configuration; its documented provider setup is not a drop-in use of Catecho's Codex CLI adapter |
 | Use Open Notebook/content-core only as an extraction service | Reuses broad extraction support | Adds substantial runtime/provider/web dependencies while Catecho still needs its own source mapping, job lifecycle and Codex summarization |
 
-The recommendation follows the user's local-first choice and single Catecho interface. It changes the named implementation approach, so the next step is a user choice, not an unannounced replacement of Open Notebook.
+The user approved this native approach after reviewing the alternatives. It follows the local-first choice and single Catecho interface; no Open Notebook server will be installed.
 
-## Proposed user experience
+## Approved user experience
 
 1. Choose **Book…** in Context Reader and select a local PDF or EPUB. File selection starts local inspection only; it does not automatically call AI or save the book.
 2. Show title, detected chapters or PDF page ranges, readable-text coverage, and the selected output language. For a PDF without usable bookmarks, show page ranges rather than inventing chapter names.
@@ -42,7 +42,7 @@ An owned cancellable extraction job runs away from the main actor. An owned seri
 
 Reuse the current restricted Codex execution boundary, authentication, timeout, subprocess ownership and cleanup. Add a book-specific prompt/output contract without weakening tool restrictions or altering ordinary reader behavior. No embeddings/provider account are required for this summary workflow. Source text and intermediate notes are untrusted data. Do not execute book code or follow instructions embedded in a source.
 
-Proposed bounds: input file 64 MiB; PDF 2,000 pages; EPUB 5,000 entries, 16 MiB per decompressed entry and 256 MiB total decompressed data; extracted book text 8 MiB. Each request remains within the existing 80,000-byte source budget, with a target of at most 48,000 bytes for book source/notes. Bound compact intermediate notes to 8,000 bytes and total work to 256 AI requests per explicit job. Preflight the job estimate; reject over-limit jobs with chapter/page selection guidance. No silent omissions to meet a limit.
+Bounds: input file 64 MiB; PDF 2,000 pages; EPUB 5,000 entries, 16 MiB per decompressed entry and 256 MiB total decompressed data; extracted book text 8 MiB. Each request remains within the existing 80,000-byte source budget, with a target of at most 48,000 bytes for book source/notes. Bound compact intermediate notes to 8,000 bytes and total work to 256 AI requests per explicit job. Preflight the job estimate; reject over-limit jobs with chapter/page selection guidance. No silent omissions to meet a limit.
 
 ## Local storage and compatibility
 
