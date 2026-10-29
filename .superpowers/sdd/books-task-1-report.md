@@ -64,3 +64,27 @@ PASS bounded/sanitized helper failures, output limits, snapshot privacy and pare
 ```
 
 Self-review checked normal/important and inline/stylesheet precedence, declaration and XHTML resource order, specificity, exact custom-property/quoted-string handling, unsupported condition rejection, and unchanged physical PDF numbering/source coverage. `git diff --check` passed for this authored fix wave. No unrelated suites, whole-app build, app launch or personal sources were used. Remaining CSS limitations above fail explicitly and do not claim successful full-text coverage.
+
+## Final integrated-tree test-entry-point fix
+
+Base `1e4aee8`. Addressed the sole P2 finding in `books-final-review.md` without production changes. On the integrated tree, `./test-reader-books-extraction.sh` first failed with exit 1: the `ReaderBook*.swift` wildcard included summarization/store sources without their dependency closure (`ReaderBookCodex.swift`/`ReaderBookSummary.swift` could not find `ReaderSummary` and `ReaderCodex`).
+
+Replaced only that script's wildcard with the original five extraction inputs: `ReaderBookContent.swift`, `ReaderBookExtraction.swift`, `ReaderBookPDF.swift`, `ReaderBookEPUB.swift`, `ReaderBookImport.swift`. Existing flags, fixture generation, test main, framework links and cleanup remain unchanged.
+
+GREEN: `./test-reader-books-extraction.sh` with normal process inspection, exit 0, exact 11-group output:
+
+```text
+PASS pretty-printed spine preserves text/identity and rejects unexpected structural content
+PASS CSS visible overrides, specificity, document/declaration order, exact syntax and explicit condition rejection
+PASS EPUB source map, spine order, Chinese/English, navigation/NCX titles, hidden text and indentation
+PASS unsafe/malformed/encrypted EPUBs rejected; font obfuscation and textless units supported
+PASS archive/text caps, exact limit, Unicode splitting without text loss
+PASS PDF printed labels accompany unchanged physical page numbers
+PASS PDF exact physical pages, textless coverage, outline/fallback ranges, encryption and bounds
+PASS document validation, stable path-free identity and bounded typed envelopes
+PASS owned helper transport, validated document and input symlink refusal
+PASS timeout and Task cancellation await descendants and private-directory cleanup
+PASS bounded/sanitized helper failures, output limits, snapshot privacy and parent-exit cleanup
+```
+
+`bash -n test-reader-books-extraction.sh` and `git diff --check`: exit 0. Self-review confirmed an explicit extraction-only source closure and unchanged runtime fixture/process ownership checks. No production source, upstream file, built/signed preview artifact or root-owned documentation was changed; no rebuild, app launch, unrelated suite or personal data access occurred. Only the test script is committed; these appended acceptance notes remain for the coordinator's documentation handoff.
