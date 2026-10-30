@@ -133,11 +133,19 @@ func rejects(_ message: String, _ body: () throws -> Void) {
                 assert props[key]['items']['additionalProperties'] == False
                 assert set(props[key]['items']['required']) == set(props[key]['items']['properties'])
             assert props['translations']['items']['properties']['sourceID']['type'] == 'integer'
-            for key in ['terms','structures','examples']: assert props[key]['maxItems'] == 10
+            def structural_schema(node):
+                if isinstance(node, dict):
+                    assert not {'minLength','minItems','maxItems','uniqueItems'}.intersection(node), 'Use structural schema; bounds are validated locally'
+                    for item in node.values(): structural_schema(item)
+                elif isinstance(node, list):
+                    for item in node: structural_schema(item)
+            structural_schema(schema)
+            for key in ['translations','terms','structures','examples']: assert props[key]['type'] == 'array'
+            for key in ['meaning','ambiguity']: assert props[key]['type'] == 'string'
             for key in ['terms','structures']:
                 ids = props[key]['items']['properties']['sourceIDs']
                 assert 'uniqueItems' not in ids, 'strict Structured Outputs rejects sourceIDs.uniqueItems'
-                assert ids['minItems'] == 1 and ids['items']['type'] == 'integer'
+                assert ids['type'] == 'array' and ids['items']['type'] == 'integer'
             if mode in ['timeout','cancel','orphan']:
                 child = subprocess.Popen([sys.executable, '-c', 'import signal,time; signal.signal(signal.SIGTERM,signal.SIG_IGN); time.sleep(30)'])
                 with open(root+'/child-'+mode, 'w') as f: f.write(str(child.pid))
