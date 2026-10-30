@@ -1,10 +1,12 @@
-# Native book questions — proposed design
+# Native book questions — approved design
 
-Date: 2026-10-30 (Asia/Shanghai). Base: `2c06982`. Status: **proposal awaiting user approval**, not an implemented feature.
+Date: 2026-10-30 (Asia/Shanghai). Base: `2c06982`. Status: **approved by the user on 2026-10-30** ("Approve cited book Q&A"); implementation follows the linked task plan.
+
+Implementation plan: [cited book questions](../plans/2026-10-30-reader-book-questions.md).
 
 ## Why this increment
 
-The user has confirmed PDF and EPUB reading works. The original ordered reader milestones are complete; the prior book design left notebook questions, cross-book search, OCR and integrations for later increments. The recommended next step is to let the user ask a concrete question about the currently open book in Catecho, with original page/chapter references. For example: “Explain the binary-search invariant more simply” or “How does the author compare these two algorithms?”
+The user has confirmed PDF and EPUB reading works. The original ordered reader milestones are complete; the prior book design left notebook questions, cross-book search, OCR and integrations for later increments. The approved next step is to let the user ask a concrete question about the currently open book in Catecho, with original page/chapter references. For example: “Explain the binary-search invariant more simply” or “How does the author compare these two algorithms?”
 
 This recommendation uses the user's established preferences: native Catecho, local files/library, English or Chinese output, and the existing signed-in Codex backend. It does not assume approval for a new server, another provider or automatic background inference. Scanned-PDF OCR would broaden readable inputs; library export/backup would improve portability. Those are viable alternative priorities if the user prefers them.
 

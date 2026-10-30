@@ -31,7 +31,7 @@ Preserve the delivered previews and the user's running Books app during follow-u
 
 At the user's request, the old library-preview process was stopped and `dist/books-preview/Catecho.app` was opened. The new Context Reader visibly displayed **Book…**. The user subsequently reported: “PDF and EPUB books are working. Please continue with the next stage of the plan.” This is user-reported acceptance of both formats; it does not independently establish that every optional Save, retry, cancellation or restart scenario was tested.
 
-The original ordered reader milestones are complete. The book design lists notebook questions, OCR, cross-book search and optional connections as later increments without ordering them. A concrete proposal for the next increment is recorded in [question-stage status](QUESTIONS-STATUS.md); its scope is awaiting approval. Do not repeat this completed book implementation or its permission/setup checks.
+The original ordered reader milestones are complete. The book design lists notebook questions, OCR, cross-book search and optional connections as later increments without ordering them. A concrete proposal for the next increment is recorded in [question-stage status](QUESTIONS-STATUS.md); the user approved its scope on 2026-10-30. Do not repeat this completed book implementation or its permission/setup checks.
 
 ## Aggregate verification
 
