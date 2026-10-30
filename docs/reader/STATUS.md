@@ -4,6 +4,8 @@ Initial-stage base: `f1082af` · Initial branch: `feat/context-reader` · Starte
 
 ## Resume here
 
+The user now requests a unified radio/Reader design, with TLDR appearing as a receipt below the radio. They chose a short attached receipt plus expanded reading view and approved a visual mockup. The [receipt-stage status](RECEIPT-STATUS.md) and linked proposed design record this work. Overall design approval and implementation remain pending; the delivered translation build below stays active during design review.
+
 The user now requests detailed right-click translation and selected Chrome articles + Preview PDFs. They approved the written design and implementation on 2026-10-31. Implementation and whole-stage review are complete; the 0.13.0/build30 app and 0.3.0 companion are active after the user approved activation. Chrome right-click and Preview Services translation, including cold launch, pass with generated text. See [translation-stage status](TRANSLATION-STATUS.md) for artifacts and evidence; await user feedback. The completed Questions stage below remains delivered; no user acceptance of Q&A is inferred from this new request.
 
 The user reports PDF and EPUB books working and requests continuation. The original ordered sequence—text/browser capture, video/audio, local Save/Library, then native books—is complete. Book acceptance and delivery are in [BOOKS-STATUS.md](BOOKS-STATUS.md). The user approved the next increment, cited book questions, on 2026-10-30. Its implementation and whole-stage review are now complete; the 0.12.0/build29 preview is ready for user testing. See [question-stage status](QUESTIONS-STATUS.md) for artifacts, evidence and remaining scope.

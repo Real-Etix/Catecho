@@ -1,0 +1,22 @@
+# Radio / receipt integration status
+
+Started: 2026-10-31 · Base: `0998a1d` · Branch: `feat/radio-reader-receipt`
+
+## Current state
+
+Design review only. The user wants the reading features aligned with Catecho's radio and a TLDR receipt emerging from its bottom. They selected a short attached receipt plus expanded reading view and approved creating/opening a visual mockup.
+
+The proposed [design](../superpowers/specs/2026-10-31-radio-reader-receipt-design.md) covers all existing capture modes, media, books/Q&A, detailed translation and local Library. Its remaining layout and behavior need user review before an implementation plan. No production Swift, extension code, installed app or user data changed.
+
+## Discovery and preview evidence
+
+- Inspected existing radio/materials/placement and Reader, Book, Library and Translation presentation paths.
+- Reused the incumbent Classic/Flat cream, sage and ink design; generated mockup content only.
+- Interactive browser mockup is local, in ignored `.superpowers/brainstorm/84086-1793380971/content/`, with a [versioned standalone copy](prototypes/radio-reader-receipt.html) and [layout image](../images/reader-radio-receipt-concept.jpg). It is a design aid, not production code or native acceptance evidence.
+- Browser inspection covered article/book layouts, book-question routing, Chinese translation, staged language changes, Library search/no-match and saved-book category, Classic/Flat styling and compact paper. No application tests or native window acceptance are claimed for this design-only change.
+- Spec self-review checked scope, explicit actions, typed queues, result/source identity, Save boundaries, screen fit, localization and the existing translation-panel guidance that must change only after approval.
+- The short-receipt choice is approved; the overall written design remains proposed. Preserve these distinct approval states.
+
+## Next action
+
+Collect feedback on the visual mockup and written design. After approval, use the writing-plans workflow, retain focused native components and update durable guidance only for the approved presentation contract. Do not restart completed translation or other stages. Existing 0.13.0/build30 remains active; [translation status](TRANSLATION-STATUS.md) records its delivery evidence.
