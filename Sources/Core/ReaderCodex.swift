@@ -26,14 +26,21 @@ struct ReaderCodex: ReaderSummarizing {
 
     // Shared restricted transport. Each caller validates its own source provenance.
     func execute(prompt: String) async throws -> ReaderSummary {
+        let schema = #"{"type":"object","additionalProperties":false,"required":["tldr","points"],"properties":{"tldr":{"type":"string"},"points":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["text","sourceIDs"],"properties":{"text":{"type":"string"},"sourceIDs":{"type":"array","items":{"type":"integer"}}}}}}}"#
+        let data = try await executeJSON(prompt: prompt, schema: schema)
+        do { return try JSONDecoder().decode(ReaderSummary.self, from: data) }
+        catch { throw ReaderError("Codex returned malformed summary JSON. Retry the summary.") }
+    }
+
+    func executeJSON(prompt: String, schema: String) async throws -> Data {
         let cancellation = ReaderCancellation()
         return try await withTaskCancellationHandler {
             try Task.checkCancellation()
-            return try await Task.detached { try run(prompt: prompt, cancellation: cancellation) }.value
+            return try await Task.detached { try run(prompt: prompt, schemaText: schema, cancellation: cancellation) }.value
         } onCancel: { cancellation.cancel() }
     }
 
-    private func run(prompt: String, cancellation: ReaderCancellation) throws -> ReaderSummary {
+    private func run(prompt: String, schemaText: String, cancellation: ReaderCancellation) throws -> Data {
         guard timeout > 0, timeout.isFinite else { throw ReaderError("Invalid summary timeout.") }
         let fm = FileManager.default
         let directory = fm.temporaryDirectory.appendingPathComponent("CatechoReader-" + UUID().uuidString)
@@ -42,7 +49,6 @@ struct ReaderCodex: ReaderSummarizing {
         let output = directory.appendingPathComponent("summary.json")
         let schema = directory.appendingPathComponent("schema.json")
         let input = directory.appendingPathComponent("input.txt")
-        let schemaText = #"{"type":"object","additionalProperties":false,"required":["tldr","points"],"properties":{"tldr":{"type":"string"},"points":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["text","sourceIDs"],"properties":{"text":{"type":"string"},"sourceIDs":{"type":"array","items":{"type":"integer"}}}}}}}"#
         try schemaText.write(to: schema, atomically: true, encoding: .utf8)
         try Data(prompt.utf8).write(to: input)
         let stdin = try FileHandle(forReadingFrom: input)
@@ -117,9 +123,6 @@ struct ReaderCodex: ReaderSummarizing {
         defer { try? handle.close() }
         let data = try handle.read(upToCount: 256 * 1024 + 1) ?? Data()
         guard data.count <= 256 * 1024 else { throw ReaderError("Codex summary exceeded the safety limit.") }
-        let result: ReaderSummary
-        do { result = try JSONDecoder().decode(ReaderSummary.self, from: data) }
-        catch { throw ReaderError("Codex returned malformed summary JSON. Retry the summary.") }
-        return result
+        return data
     }
 }
