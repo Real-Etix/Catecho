@@ -44,7 +44,7 @@ The source-specific primary action is Read/Summarize, Translate, Choose scope, C
 
 Center a paper slot near the bottom edge of the radio, below the existing hardware controls. The paper is narrower than the shell: approximately 286 points against the current 350-point shell. Keep the existing radio body dimensions; its containing window gains the receipt area.
 
-The sheet must visibly emerge from the opening. Anchor its top inside the slot aperture, not below the radio's outside edge. Draw the lower shell behind the exposed sheet and the slot's front lip above it. No strip of plastic may separate the opening from the paper. Use the same slot geometry for the sheet origin and animation clipping; the moving sheet must never paint over the controls above the opening. Source menus stay above the printer layers.
+The sheet must visibly emerge from the middle of the opening. Center it horizontally with equal dark margins on both sides, and anchor its top at the aperture's vertical midpoint. Draw the dark cavity behind the paper so the paper visibly occupies the lower half of the hole. Use a separate, narrow contact lip above the sheet at that midpoint; do not draw the whole opaque black slot in front of the paper. Draw the lower shell behind the exposed sheet. No strip of plastic may separate the opening from the paper. Use the same centerline geometry for the sheet origin and animation clipping; the moving sheet must never paint over the controls above the opening. Source menus stay above the printer layers.
 
 Keep that connection sharp: a solid slot edge with a narrow contact line and clearly defined paper sides. Do not apply a blurred inset shadow to the top of the sheet or a drop-shadow filter to the combined radio/paper surface. Paper texture and the lower curl remain subtle; any shell depth is drawn behind the paper rather than diffused across the opening.
 
@@ -118,7 +118,7 @@ Use generated fixtures and isolated preferences/stores. Before implementation cl
 - Save/Copy remain consistent with current contracts; Q&A/translation do not gain implicit persistence.
 - Cancel/Retry, waiting queues, busy admission, retired cleanup and Quit still satisfy their existing regression suites.
 - Frame calculations cover left/right anchors, multiple screens, small visible heights and display changes. All actions remain accessible at compact dimensions.
-- Static and mid-feed renders show paper continuously attached to the slot, under its front lip and over the lower shell. The clip prevents the moving sheet from covering upper controls; source menus remain above it.
+- Static and mid-feed renders show paper emerging at the slot's vertical midpoint, centered horizontally with equal dark margins, above the cavity and under its separate contact lip. The clip prevents the moving sheet from covering upper controls; source menus remain above it.
 - Native synthetic previews cover Classic/Flat, English/Chinese, long titles/text/code, idle/loading/error/partial/result, books, Q&A, translation and Library. Verify visual output and keyboard/VoiceOver semantics, not only builds.
 
 Deliver a reviewed native build after approval and implementation. Activating it must respect the user's current session; the running 0.13 build is not changed during design review.
