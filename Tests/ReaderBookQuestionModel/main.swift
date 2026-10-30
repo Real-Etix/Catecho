@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 
 actor QuestionProvider: ReaderBookQuestionGenerating {
     var calls = 0
@@ -83,6 +84,7 @@ actor QuestionPendingReader: ReaderSummarizing {
         try await cancelAndAdmission()
         try await partialRetry()
         try await retiredReaderAndSummaryAdmission()
+        try await cleanupObservation()
     }
     @MainActor static func bookResetAndSummary() async throws {
         let provider = QuestionProvider()
@@ -179,6 +181,41 @@ actor QuestionPendingReader: ReaderSummarizing {
         precondition(other.book.questions.result?.isComplete == true)
         await other.shutdown()
         print("PASS retired cancelled reader and summary cleanup reject Ask/Summary before scope changes; admit after drainage")
+    }
+    @MainActor static func cleanupObservation() async throws {
+        let provider = QuestionPendingReader(), reader = ReaderModel(provider: provider)
+        reader.accept(.init(schemaVersion: 1, kind: .selection, title: "Synthetic", text: "Synthetic text.", sourceURL: nil))
+        await until { await provider.started() }
+        reader.cancel()
+        var readerDrained = false
+        let readerObserver = reader.objectWillChange.sink { if !reader.hasPendingWork { readerDrained = true } }
+        await provider.finish(); await until { !reader.hasPendingWork }; await spin()
+        precondition(readerDrained, "Reader owner must notify observers when its final cancelled task drains, without unrelated edits")
+        withExtendedLifetime(readerObserver) {}
+        await reader.shutdown()
+        let summary = QuestionPendingSummary(), book = ReaderBookModel(extractor: QuestionExtractor(), provider: summary)
+        book.importBook(URL(fileURLWithPath: "/synthetic.epub")); await until { !book.isBusy }
+        book.selectSection(1); book.summarizeSelection(); await until { await summary.started() }
+        book.cancel()
+        var bookDrained = false
+        let bookObserver = book.objectWillChange.sink { if !book.hasPendingSummaryWork { bookDrained = true } }
+        await summary.finish(); await until { !book.hasPendingSummaryWork }; await spin()
+        precondition(bookDrained, "Book owner must notify observers when its final cancelled summary drains, without unrelated edits")
+        withExtendedLifetime(bookObserver) {}
+        await book.shutdown()
+        let questionProvider = QuestionProvider(pending: true)
+        let answering = ReaderBookModel(extractor: QuestionExtractor(), provider: QuestionSummaryProvider(), questionProvider: questionProvider)
+        answering.importBook(URL(fileURLWithPath: "/synthetic.epub")); await until { !answering.isBusy }
+        answering.selectSection(1); answering.questions.updateQuestion("Why?"); answering.questions.ask()
+        await until { await questionProvider.started() }
+        answering.questions.cancel()
+        var questionDrained = false
+        let questionObserver = answering.objectWillChange.sink { if !answering.hasPendingWork { questionDrained = true } }
+        await questionProvider.finish(); await until { !answering.hasPendingWork }; await spin()
+        precondition(questionDrained, "Book owner must forward its child question's final drainage notification")
+        withExtendedLifetime(questionObserver) {}
+        await answering.shutdown()
+        print("PASS Reader/Book observers receive final reader/summary/question drainage without unrelated state edits")
     }
     @MainActor static func until(_ predicate: () async -> Bool) async {
         let deadline = ContinuousClock.now + .seconds(5)

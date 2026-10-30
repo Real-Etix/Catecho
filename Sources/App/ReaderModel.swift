@@ -15,7 +15,10 @@ import Combine
     private let work = ReaderOwnedWork()
     // Changes before replacement or retry, including a retry with identical output.
     @Published private(set) var revision = UUID()
-    init(provider: any ReaderSummarizing) { self.provider = provider }
+    init(provider: any ReaderSummarizing) {
+        self.provider = provider
+        work.pendingWorkDidChange = { [weak self] in self?.objectWillChange.send() }
+    }
     func accept(_ capture: ReaderCapture) {
         guard !work.isShuttingDown else { return }
         cancel()
@@ -138,13 +141,20 @@ struct ReaderInboxArrival {
     private var tasks: [UUID: Task<Void, Never>] = [:]
     private(set) var isShuttingDown = false
     var hasPendingWork: Bool { !tasks.isEmpty }
+    // Owners forward only changes in admission state, including stale/cancelled
+    // task completion that deliberately publishes no result or busy-state change.
+    var pendingWorkDidChange: (@MainActor () -> Void)?
     func start(_ operation: @escaping @MainActor () async -> Void) {
         guard !isShuttingDown else { return }
+        let wasPending = hasPendingWork
         let id = UUID()
         tasks[id] = Task { [weak self] in
             await operation()
-            self?.tasks[id] = nil
+            guard let self else { return }
+            self.tasks[id] = nil
+            if !self.hasPendingWork { self.pendingWorkDidChange?() }
         }
+        if !wasPending { pendingWorkDidChange?() }
     }
     func cancel() { for task in tasks.values { task.cancel() } }
     func beginShutdown() { isShuttingDown = true; cancel() }

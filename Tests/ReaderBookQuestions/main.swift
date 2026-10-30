@@ -3,6 +3,15 @@ import Darwin
 
 func check(_ value: Bool, _ message: String) { if !value { fatalError(message) } }
 func rejects(_ body: () throws -> Void) { do { try body(); fatalError("Expected rejection") } catch {} }
+// A broken actor/job must fail with its missing marker, never hang the suite.
+func waitForFixture(_ description: String, until predicate: () async -> Bool) async throws {
+    let deadline = ContinuousClock.now + .seconds(5)
+    while ContinuousClock.now < deadline {
+        if await predicate() { return }
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    fatalError("Synthetic question fixture timed out waiting for " + description)
+}
 func document(sections: Int = 2, blocks: Int = 10, text: String = String(repeating: "界", count: 2000), missing: Bool = false) -> ReaderBookDocument {
     ReaderBookDocument(schemaVersion: 1, format: .epub, title: "Synthetic algorithms", sections: (1...sections).map { .init(id: $0, title: "Section \($0)") }, units: (1...(sections + (missing ? 1 : 0))).map { .init(id: $0, sectionID: min($0, sections), locator: "Chapter \($0)", pageNumber: nil) }, sources: (0..<(sections * blocks)).map { .init(id: $0 + 1, unitID: $0 / blocks + 1, text: text) })
 }
@@ -203,7 +212,7 @@ actor CallbackGate {
         let doc = document(), single = document(sections: 1, blocks: 1, text: "Single"), q = "Why?"
         let p = Provider(sleepAt: 2), runner = ReaderBookQuestioner(provider: p), log = Log()
         let task = Task { try await runner.answer(document: doc, unitIDs: [1,2], question: q, language: "en", onProgress: { await log.add($0) }) }
-        while await p.count() < 2 { try await Task.sleep(nanoseconds: 10_000_000) }
+        try await waitForFixture("second provider request before cancellation") { await p.count() >= 2 }
         do { _ = try await runner.answer(document: single, unitIDs: [1], question: q, language: "en", onProgress: { _ in }); fatalError("Concurrent job admitted") } catch {}
         task.cancel()
         do { _ = try await task.value; fatalError("Cancellation returned answer") } catch is CancellationError {}
@@ -214,27 +223,27 @@ actor CallbackGate {
         check(inputs.filter { !$0.isReduction && $0.sources[0].sourceIDs == [1] }.count == 1, "Cancelled retry reuses complete leaf")
         let gate = Gate(), staleRunner = ReaderBookQuestioner(provider: gate)
         let stale = Task { try await staleRunner.answer(document: single, unitIDs: [1], question: q, language: "en", onProgress: { _ in }) }
-        while await gate.count() == 0 { try await Task.sleep(nanoseconds: 10_000_000) }
+        try await waitForFixture("provider entry before reset") { await gate.count() > 0 }
         await staleRunner.reset(); await gate.release()
         do { _ = try await stale.value; fatalError("Reset accepted stale output") } catch is CancellationError {}
         _ = try await staleRunner.answer(document: single, unitIDs: [1], question: q, language: "en", onProgress: { _ in })
         check(await gate.count() == 2, "Stale output never cached")
         let cancelGate = Gate(), cancelRunner = ReaderBookQuestioner(provider: cancelGate)
         let late = Task { try await cancelRunner.answer(document: single, unitIDs: [1], question: q, language: "en", onProgress: { _ in }) }
-        while await cancelGate.count() == 0 { try await Task.sleep(nanoseconds: 10_000_000) }
+        try await waitForFixture("provider entry before late-result cancellation") { await cancelGate.count() > 0 }
         late.cancel(); await cancelGate.release()
         do { _ = try await late.value; fatalError("Uncooperative late provider defeated cancellation") } catch is CancellationError {}
         _ = try await cancelRunner.answer(document: single, unitIDs: [1], question: q, language: "en", onProgress: { _ in })
         check(await cancelGate.count() == 2, "Cancelled late provider result never cached")
         let callback = CallbackGate(), callbackRunner = ReaderBookQuestioner(provider: Provider())
         let held = Task { try await callbackRunner.answer(document: single, unitIDs: [1], question: q, language: "en", onProgress: { await callback.wait($0) }) }
-        while !(await callback.isWaiting()) { try await Task.sleep(nanoseconds: 10_000_000) }
+        try await waitForFixture("completed callback suspension before reset") { await callback.isWaiting() }
         do { _ = try await callbackRunner.answer(document: single, unitIDs: [1], question: q, language: "en", onProgress: { _ in }); fatalError("Callback released admission") } catch {}
         await callbackRunner.reset(); await callback.release()
         do { _ = try await held.value; fatalError("Reset during callback returned stale result") } catch is CancellationError {}
         let cancelCallback = CallbackGate(), callbackCancelRunner = ReaderBookQuestioner(provider: Provider())
         let cancelled = Task { try await callbackCancelRunner.answer(document: single, unitIDs: [1], question: q, language: "en", onProgress: { await cancelCallback.wait($0) }) }
-        while !(await cancelCallback.isWaiting()) { try await Task.sleep(nanoseconds: 10_000_000) }
+        try await waitForFixture("completed callback suspension before cancellation") { await cancelCallback.isWaiting() }
         cancelled.cancel(); await cancelCallback.release()
         do { _ = try await cancelled.value; fatalError("Cancellation during callback returned answer") } catch is CancellationError {}
     }

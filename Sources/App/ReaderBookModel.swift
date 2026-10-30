@@ -37,6 +37,7 @@ import Combine
     init(extractor: any ReaderBookExtracting, provider: any ReaderBookGenerating, questionProvider: (any ReaderBookQuestionGenerating)? = nil) {
         questions = ReaderBookQuestionModel(provider: questionProvider ?? ReaderUnavailableQuestionProvider())
         self.extractor = extractor; summarizer = ReaderBookSummarizer(provider: provider)
+        work.pendingWorkDidChange = { [weak self] in self?.objectWillChange.send() }
         questionChanges = questions.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
     }
     var estimate: Int? { plan?.estimatedRequests }

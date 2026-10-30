@@ -17,9 +17,9 @@ struct ReaderBookQuestionView: View {
             } else if model.question.isEmpty {
                 Text("Enter a question to see the request estimate. AI starts only when you choose Ask.").font(.system(size: 12))
             }
-            if let plan = model.bookPlan {
+            if selectionTitle != "Whole book", let plan = model.bookPlan {
                 Text("Ask book: up to \(plan.estimatedRequests) AI requests across all extracted text.").font(.system(size: 11))
-            } else if let error = model.bookPreflightError {
+            } else if selectionTitle != "Whole book", let error = model.bookPreflightError {
                 Text("Ask book: " + error + " Choose a narrower chapter or page range.").font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
             }
             if model.isBusy {
@@ -27,7 +27,7 @@ struct ReaderBookQuestionView: View {
                     ProgressView().controlSize(.small)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(model.progress?.stage ?? "Preparing question…").font(.system(size: 13))
-                        if let progress = model.progress { Text("\(progress.completedRequests) of up to \(progress.estimatedRequests) requests").font(.system(size: 12)) }
+                        if let progress = model.progress { Text("\(progress.completedRequests) of up to \(progress.estimatedRequests) steps").font(.system(size: 12)) }
                     }
                     Spacer()
                     Button("Cancel") { model.cancel() }
@@ -37,12 +37,16 @@ struct ReaderBookQuestionView: View {
                 Text(error).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
             }
             if let result = model.result {
-                Text(result.isComplete ? "Answer · extracted text only" : "Incomplete evidence · no final answer").font(.system(size: 13, weight: .semibold))
-                coverage(result)
-                if result.chunks.count > 1 { Text("Synthesized from question-specific evidence across extracted sections.").font(.system(size: 11)).fixedSize(horizontal: false, vertical: true) }
-                if let answer = result.answer { note(answer) }
-                else {
-                    Text("Completed evidence is retained below. Retry checks the remaining text before producing an answer.").font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+                if let answer = result.answer {
+                    Text(answer.status == .supported ? "Supported answer · extracted text only" : "Insufficient evidence · extracted text only").font(.system(size: 13, weight: .semibold))
+                    Text(answer.answer).font(.system(size: 17, design: .serif)).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
+                    coverage(result)
+                    if result.chunks.count > 1 { Text("Synthesized from question-specific evidence across extracted sections.").font(.system(size: 11)).fixedSize(horizontal: false, vertical: true) }
+                    points(answer)
+                } else {
+                    Text("Incomplete evidence · no final answer").font(.system(size: 13, weight: .semibold))
+                    coverage(result)
+                    Text("Completed evidence is retained below. Choose Retry question to check the remaining text before producing an answer.").font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
                     ForEach(result.chunks, id: \.chunk.id) { chunk in
                         DisclosureGroup("Evidence · " + location(chunk.chunk.sourceIDs)) { note(chunk.note).padding(.top, 6) }
                     }
@@ -68,6 +72,9 @@ struct ReaderBookQuestionView: View {
     @ViewBuilder private func note(_ answer: ReaderBookAnswer) -> some View {
         Text(answer.status == .supported ? "Supported by extracted text" : "Insufficient evidence in extracted text").font(.system(size: 12, weight: .semibold))
         Text(answer.answer).font(.system(size: 17, design: .serif)).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
+        points(answer)
+    }
+    @ViewBuilder private func points(_ answer: ReaderBookAnswer) -> some View {
         ForEach(Array(answer.points.enumerated()), id: \.offset) { _, point in
             VStack(alignment: .leading, spacing: 6) {
                 Text(point.text).font(.system(size: 13)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
@@ -97,7 +104,7 @@ struct ReaderBookQuestionActions: View {
                 }
             }
             Spacer()
-            Button(model.error != nil || model.result?.isComplete == false ? "Retry Ask" : "Ask selection", action: onAskSelection)
+            Button(model.error != nil || model.result?.isComplete == false ? "Retry question" : "Ask selection", action: onAskSelection)
                 .disabled(model.isBusy || externalBusy || model.plan == nil)
             Button("Ask book", action: onAskBook).disabled(model.isBusy || externalBusy || model.bookPlan == nil)
         }.controlSize(.small)

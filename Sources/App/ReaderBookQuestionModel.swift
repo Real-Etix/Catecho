@@ -33,7 +33,10 @@ struct ReaderUnavailableQuestionProvider: ReaderBookQuestionGenerating {
     private var active: Task<Void, Never>?
     var hasPendingWork: Bool { work.hasPendingWork }
 
-    init(provider: any ReaderBookQuestionGenerating) { questioner = ReaderBookQuestioner(provider: provider) }
+    init(provider: any ReaderBookQuestionGenerating) {
+        questioner = ReaderBookQuestioner(provider: provider)
+        work.pendingWorkDidChange = { [weak self] in self?.objectWillChange.send() }
+    }
     func configure(document: ReaderBookDocument?, unitIDs: [Int], language: String, sessionID: UUID) {
         // The owning book changes sessionID on import/reopen, including same-book reopen.
         let newSession = self.sessionID != sessionID
@@ -171,12 +174,12 @@ extension ReaderBookQuestionModel {
         let chunks = plan.chunks.prefix(state == "partial" || state == "progress" ? 1 : plan.chunks.count).map { chunk in
             ReaderBookQuestionChunkResult(chunk: chunk, note: .init(status: .supported, answer: "The interval shrinks while retaining the target.", points: [.init(text: "The comparison narrows the sorted interval.", sourceIDs: chunk.sourceIDs)]))
         }
-        if state == "error" { error = "Synthetic interruption. Check the connection, then choose Retry Ask. Your question is retained."; return }
+        if state == "error" { error = "Synthetic interruption. Check the connection, then choose Retry question. Your question is retained."; return }
         let answer: ReaderBookAnswer? = ["partial", "progress"].contains(state) ? nil : .init(status: state == "insufficient" ? .insufficient : .supported,
             answer: state == "insufficient" ? "The extracted passages do not establish a running-time guarantee for an unsorted input. The unreadable appendix cannot supply evidence." : chinese ? String(repeating: "每一步比较都根据有序区间的中间值排除一部分候选元素。循环不变量说明：如果目标存在，它仍在保留的区间中；区间缩小并不代表可以忽略边界条件。", count: 8) : "Each comparison narrows the sorted interval. The invariant keeps the target, if present, inside the remaining range.",
             points: state == "insufficient" ? [] : [.init(text: chinese ? "检查原始代码和边界条件，保留原有缩进与出处。" : "The sorted interval becomes smaller at every step.", sourceIDs: chunks.flatMap { $0.chunk.sourceIDs })])
         result = .init(documentID: plan.documentID, unitIDs: plan.unitIDs, question: question, language: language, chunks: chunks, answer: answer)
-        if state == "partial" { error = "Synthetic interruption. Retry resumes the completed evidence in this session." }
+        if state == "partial" { error = "Synthetic interruption. Choose Retry question to resume completed evidence in this session." }
         if state == "progress" { isBusy = true; progress = .init(completedRequests: 1, estimatedRequests: plan.estimatedRequests, stage: "Checking extracted sections", partial: result!) }
     }
 }
