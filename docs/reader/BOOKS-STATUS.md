@@ -1,6 +1,6 @@
 # Book reading stage status
 
-Started 2026-10-29 (Asia/Shanghai). Base `1a804bf`; branch `feat/reader-books`, using the existing isolated checkout. Implementation, required automated checks, synthetic app acceptance, whole-stage review and packaging are complete. User testing is next.
+Started 2026-10-29 (Asia/Shanghai). Base `1a804bf`; branch `feat/reader-books`, using the existing isolated checkout. Implementation, required automated checks, synthetic app acceptance, whole-stage review and packaging are complete. The user reported PDF and EPUB books working on 2026-10-30.
 
 ## Accepted scope
 
@@ -25,7 +25,13 @@ Root live smoke at `ad716c2` used two small generated English/Chinese algorithm 
 
 Task 3 is accepted: private local book records reuse the existing file boundary while preserving saved readings. Task 4 is accepted, including guarded capture/reading admission, retained PDF range drafts and cached document observation. Root has completed aggregate checks, the signed `dist/books-preview` build, render inspection and synthetic UI acceptance. Whole-stage review approved local handoff at `62c78c5`. Its sole finding was a test-script wildcard that picked up later modules; an explicit extraction source list fixes it, and the full 11-group extraction suite passes on the integrated tree. No runtime change or app rebuild was needed for that script-only correction. The [task plan](../superpowers/plans/2026-10-29-reader-books.md) is complete.
 
-Keep `dist/library-preview` and the user's running normal app intact. Use generated fixtures and injected temporary/in-memory stores; do not read personal books or saved readings for acceptance. No push, merge or Applications replacement is part of delivery.
+Preserve the delivered previews and the user's running Books app during follow-up development. Use generated fixtures and injected temporary/in-memory stores; do not read personal books or saved readings for acceptance. No push, merge or Applications replacement is part of delivery.
+
+## User-operated acceptance — reported 2026-10-30
+
+At the user's request, the old library-preview process was stopped and `dist/books-preview/Catecho.app` was opened. The new Context Reader visibly displayed **Book…**. The user subsequently reported: “PDF and EPUB books are working. Please continue with the next stage of the plan.” This is user-reported acceptance of both formats; it does not independently establish that every optional Save, retry, cancellation or restart scenario was tested.
+
+The original ordered reader milestones are complete. The book design lists notebook questions, OCR, cross-book search and optional connections as later increments without ordering them. A concrete proposal for the next increment is recorded in [question-stage status](QUESTIONS-STATUS.md); its scope is awaiting approval. Do not repeat this completed book implementation or its permission/setup checks.
 
 ## Aggregate verification
 
@@ -48,6 +54,6 @@ The extra existing video-link modal keyboard test fails the same 11 responder as
 - App: `dist/books-preview/Catecho.app`, version **0.11.0**, build **28**, unchanged bundle identity.
 - Archive: sibling `Catecho-Books-Reader.zip`; integrity check passes and its executable matches the verified app.
 - SHA-256: `aa2deb9441577a63c7ecdbd03cf87e4862a31b1bf3fea51842c127c17b4b6dc4`.
-- Local branch/worktree retained. No push, merge or Applications replacement. The working library preview was not modified or quit. All owned synthetic app instances exited cleanly.
+- Local branch/worktree retained. No push, merge or Applications replacement. At delivery the working library preview was not modified or quit; the later user-requested switch is recorded above. All owned synthetic app instances exited cleanly.
 
-For user testing, quit the older Catecho copy, open the books preview, then choose Context Reader → Book…. Import a text-bearing PDF or unencrypted EPUB, inspect coverage, summarize one chapter/page range, then Save and reopen through Library → Books. The full walkthrough and format limits are in [BOOKS.md](BOOKS.md). Permission, Chrome/video and existing library user acceptance from prior stages remain recorded separately; they were not repeated for this book increment.
+The full walkthrough and format limits are in [BOOKS.md](BOOKS.md). Permission, Chrome/video and existing library user acceptance from prior stages remain recorded separately; they were not repeated for this book increment. Continue from the user acceptance and proposed follow-up above, rather than asking for this initial book test again.

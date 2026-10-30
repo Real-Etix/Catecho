@@ -1,10 +1,12 @@
 # Context reader status
 
-Base: `f1082af` · Branch: `feat/context-reader` · Started: 2026-10-26 · Updated: 2026-10-27 (Asia/Shanghai).
+Initial-stage base: `f1082af` · Initial branch: `feat/context-reader` · Started: 2026-10-26 · Updated: 2026-10-30 (Asia/Shanghai).
 
 ## Resume here
 
-The user reports Save and Library working and has requested the next planned stage: book reading/research. Native book implementation, verification and delivery status are in [BOOKS-STATUS.md](BOOKS-STATUS.md). The completed local library is recorded in [LIBRARY-STATUS.md](LIBRARY-STATUS.md); optional Karakeep connection remains deferred. Completed media and Chrome corrections through `af08d69` remain recorded in [MEDIA-STATUS.md](MEDIA-STATUS.md).
+The user reports PDF and EPUB books working and requests continuation. The original ordered sequence—text/browser capture, video/audio, local Save/Library, then native books—is complete. Book acceptance and delivery are in [BOOKS-STATUS.md](BOOKS-STATUS.md). The next increment is not ordered in the prior plan: [question-stage status](QUESTIONS-STATUS.md) records the proposed cited book-question workflow and its pending design approval. Do not treat that proposal as an already approved implementation plan.
+
+The completed local library is recorded in [LIBRARY-STATUS.md](LIBRARY-STATUS.md); optional Karakeep connection remains deferred. Completed media and Chrome corrections through `af08d69` remain recorded in [MEDIA-STATUS.md](MEDIA-STATUS.md). Keep the working Books preview available while preparing the next stage.
 
 First-stage implementation, component reviews and whole-branch review are complete. Reviewed native implementation: `c09e4e3`; browser packaging correction: `52e8a0f`. Automated checks passed. On 2026-10-27 the user reported “all tests done” after the manual setup/testing walkthrough, with no further errors reported. Record this as user-reported completion, distinct from independently observed results. No critical or important review findings remained at that handoff. Do not repeat completed first-stage setup or product discovery. Development preserved the original checkout and installed app.
 
@@ -66,7 +68,7 @@ A synthetic cancel-then-exit probe reproduced surviving Codex work and a retaine
 
 ## Boundaries and follow-up
 
-First stage: explicit text selection, clipboard, screen OCR and browser text. Full books, audio/video ingestion, diagrams, automatic hover inference and persistent libraries remain deferred. Source IDs validate references, not factual entailment. Codex inference sends captured text to the provider; it is not offline.
+The initial stage covered explicit text selection, clipboard, screen OCR and browser text. Audio/video ingestion, persistent libraries and text-bearing PDF/EPUB books were subsequently completed in the linked stages. Diagrams, book OCR and automatic hover inference remain deferred. Source IDs validate references, not factual entailment. Codex inference sends captured text to the provider; it is not offline.
 
 The inbox sorts by file modification time; requests with exactly equal timestamps use filename order, so simultaneous captures have no strict admission-order guarantee. Captures expire on consumption after 24 hours; at most 20 can wait. The final review accepted this ordering limitation as nonblocking. Reader controls and menu entries currently remain in English even when Catecho uses Chinese UI; summary output-language controls are supported. UI localization is a documented follow-up.
 
