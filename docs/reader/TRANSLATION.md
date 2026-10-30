@@ -4,7 +4,7 @@ This guide applies to Catecho's detailed-translation build. [Stage status](TRANS
 
 ## Chrome articles
 
-Select a word, sentence or short passage, then right-click and choose **Translate & Explain with Catecho**. Chrome may group the command under the extension's submenu. Catecho opens a separate translation panel; your current summary or book stays in the Reader.
+Select a word, sentence or short passage, then right-click and choose **Translate & Explain with Catecho**. Chrome may group it under **Read with Catecho** and display the label without the ampersand as **Translate Explain with Catecho**. Catecho opens a separate translation panel; your current summary or book stays in the Reader.
 
 The updated Chrome companion and its native host must both be installed for this command. Use the browser-only package, then follow [the companion setup](../../BrowserExtension/README.md). Reload the extension after an update. If you change its folder/extension ID or the Catecho app path, register the matching native host again.
 

@@ -2,11 +2,11 @@
 
 Updated: 2026-10-31. Base: `73750ad`. Branch: `feat/reader-detailed-translation`; existing isolated worktree.
 
-The user requested detailed right-click translation while reading PDFs/articles and selected **Chrome articles + Preview PDFs**. Proposed: a Chrome selection command plus a native macOS Service, opening one Codex-powered Catecho translation/explanation panel.
+The user requested detailed right-click translation while reading PDFs/articles and selected **Chrome articles + Preview PDFs**. Implemented: a Chrome selection command plus a native macOS Service, opening one Codex-powered Catecho translation/explanation panel.
 
 ## Resume here
 
-The user approved the [design](../superpowers/specs/2026-10-31-reader-detailed-translation-design.md) and implementation on 2026-10-31. Execute the first unfinished task in the [implementation plan](../superpowers/plans/2026-10-31-reader-detailed-translation.md), with component and final review. Implementation and component/whole-stage review are complete. The optimized build, live backend, synthetic native acceptance and archives pass. Activate the reviewed app/host/Service only after preserving the current session; actual installed right-click acceptance remains pending below. No registration or normal app switch has occurred. Do not repeat completed Books/Questions development. Book Q&A remains delivered and ready for user testing as recorded in [QUESTIONS-STATUS.md](QUESTIONS-STATUS.md).
+The user approved the [design](../superpowers/specs/2026-10-31-reader-detailed-translation-design.md), implementation, and then **Activate now** on 2026-10-31. All tasks in the [implementation plan](../superpowers/plans/2026-10-31-reader-detailed-translation.md) are complete. The reviewed 0.13.0/build30 app is running; the existing Chrome companion/host and macOS Service are active. Actual Chrome right-click translation and Preview Services translation, including cold launch, pass with generated text. Await user feedback; do not repeat completed implementation or activation. Books/Questions development remains complete; no Q&A user acceptance is inferred from this request.
 
 ## Discovery checklist
 
@@ -18,9 +18,9 @@ The user approved the [design](../superpowers/specs/2026-10-31-reader-detailed-t
 - [x] Create the implementation plan after approval.
 - [x] Implement and verify Tasks 1–4 within the approved local-delivery scope; installed activation is recorded separately.
 
-Confirmed reusable pieces: Chrome `contextMenus` and native messaging; private inbox; restricted `ReaderCodex.executeJSON`; native panel styling and owned cleanup. Needed additions: translation contract/provider/session/UI, explicit typed request dispatch, and macOS Service advertising/handler. Existing Apple snippet translation does not provide this workflow.
+Confirmed reusable pieces: Chrome `contextMenus` and native messaging; private inbox; restricted `ReaderCodex.executeJSON`; native panel styling and owned cleanup. Added: translation contract/provider/session/UI, explicit typed request dispatch, and macOS Service advertising/handler. Existing Apple snippet translation does not provide this workflow.
 
-The source implementation adds explicit detailed translation. No installed app or permission setting has changed. Actual macOS Service menu availability and installed Chrome/Preview end-to-end behavior remain separate from the automated callback and transport tests.
+The active app now supports explicit detailed translation. Existing Chrome extension identity and optional video-site permissions were preserved. The observed installed-menu checks below are separate from automated callback, transport and provider checks.
 
 ## Implementation ledger
 
@@ -30,8 +30,8 @@ Approved design and plan committed at `a285da1`. Existing linked worktree reused
 | --- | --- | --- |
 | 1. Translation contracts/provider | Complete at `a01bcdd`, `9a15f69`, `07ed336` | Reviews approved; focused regression green; actual English→Chinese and Chinese→English translations pass |
 | 2. Chrome/inbox routing | Complete at `9463303` | Spec compliant / Quality Approved; inbox5, Node89, Python30 and package checks pass |
-| 3. Native Service/panel | Complete at `e33af77` + `017da38`; re-review approved | Final model5, inbox6 and owned-shutdown2 groups pass; question7, books11, library7 and native4 covering checks pass |
-| 4. Root acceptance/review/delivery | Complete; whole-stage review approved at `48ad593` | Live bilingual smoke, optimized build, signature, 39 renders, visible synthetic controls and archives pass; activation remains separate |
+| 3. Native Service/panel | Complete at `e33af77`, `017da38`, `d5d5b7d`; re-review approved | Final model5, inbox6 and owned-shutdown2 groups pass; question7, books11, library7 and native4 covering checks pass |
+| 4. Root acceptance/review/delivery | Complete; whole-stage and activation correction reviews approved | Live bilingual smoke, optimized build, signature, 39 renders, visible synthetic controls, archives and actual Chrome/Preview activation pass |
 
 ## Provider and regression evidence
 
@@ -53,16 +53,22 @@ All 39 native renders completed: translation6, Reader/Library12, Books12, Questi
 
 Visible isolated native acceptance (session57787) passed generated translation, staged English target retaining the Chinese result until Translate, explicit translation, Copy all and Copy translation with Command-A/V into the synthetic editor, fake failure then Retry, waiting requests and automatic drainage, Cancel, Clear waiting, scrolling to originals, Escape hiding the window, and Command-Q exit0. The supplied Service pasteboard callback is covered by the native tests. Synthetic previews use injected providers/stores and never register Services or touch the normal library. The existing Books app remained running after preview exit.
 
-## Activation boundary
+## Activation and real menu acceptance
 
-No updated normal app, macOS Service or Chrome native host has been activated yet. Actual Preview/Chrome right-click-to-result acceptance is therefore **not yet verified**. The existing Chrome registration uses extension ID `pmnhcmfkinppcppipjhkholjoihojhhp` and the source BrowserExtension directory; updating that existing entry can preserve its optional video-site permissions. The clean browser-only package is also delivered for a fresh setup. Do not claim a fixture callback proves macOS menu discovery.
+After the explicit **Activate now** reply, the old Books app quit normally. The existing native host was updated to `dist/translation-preview/Catecho.app`; both installed Python host files match source. Chrome's existing extension `pmnhcmfkinppcppipjhkholjoihojhhp`, loaded from BrowserExtension, was reloaded at0.3.0. The previously granted YouTube/Bilibili/subtitle-CDN permissions remain on. No new browser permissions or Applications replacement were required.
 
-Activation requires closing the current Catecho session, opening the reviewed translation build, registering its Services advertisement, updating the native host to that app path and reloading the existing extension. Closing the old app discards unsaved in-memory results, so preserve those before switching. No Applications replacement, push or merge is part of this delivery.
+A generated article served only on localhost was opened in Chrome. Its selected sentence, “The result hinges on an assumption: the input is sorted,” was submitted through **Read with Catecho → Translate Explain with Catecho**. The real app returned the full Chinese translation, an explanation of “hinges on,” and the colon structure, with the selected sentence as the sole original block and the supplied page title/URL. The native host showed successful delivery; the translation inbox drained.
+
+Initial Services registration exposed a metadata omission: the service was registered but absent from Services menus. Apple requires `NSRequiredContext` even when no additional filtering is needed ([Services Properties](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/SysServices/Articles/properties.html)). Correction `d5d5b7d` adds an empty dictionary. The generated Info.plist was refreshed directly from the corrected build template, then re-signed. All 7,530,368 Mach-O bytes preceding the code-signature payload match the prior optimized executable; no Swift code changed. The updated signature, metadata, resource and145-input checks pass. LaunchServices and the Services cache were refreshed for this exact app path.
+
+With Catecho stopped, Preview displayed **Services → Translate & Explain with Catecho** for selected text in the generated Algorithms.pdf. Invoking it cold-launched the exact updated app (PID82612 at acceptance) and translated only the selected word “halves.” The real answer explained both its noun and verb meanings and explicitly stated that the missing sentence context prevents choosing between them. This verifies menu discovery, supplied-selection scope, callback, cold launch and real inference together. No source PDF text was replaced.
+
+The two owned Chrome test/setup tabs and generated PDF window were closed; the localhost server was stopped. The original Chrome tab remains. The updated Catecho stays open with the translation panel ready for use. The initial Preview automation connection timed out before a document was open; opening the generated PDF directly resolved that tooling issue. No application code workaround was added for it.
 
 ## Local delivery artifacts
 
 - App: `dist/translation-preview/Catecho.app` (0.13.0/build30).
-- App archive: [Catecho-Detailed-Translation.zip](../../../Catecho-Detailed-Translation.zip), SHA-256 `3ccd50d51271c23f2282241442c86ad6769a6934b9333fc91e7663f53d8635ec`.
+- App archive: [Catecho-Detailed-Translation.zip](../../../Catecho-Detailed-Translation.zip), SHA-256 `03f1e3fda6f22d18f210ebaaee3bd481e1257e772a3127dcf978083631ee2bd3`.
 - Browser-only folder: `dist/ReadWithCatecho-Translation` (0.3.0).
 - Companion archive: [ReadWithCatecho-Translation.zip](../../../ReadWithCatecho-Translation.zip), SHA-256 `12f9d2472ba9c5737a65abdaeb07091cf7dcce67e8a84630308d735fdc24cda2`.
 - [User guide](TRANSLATION.md); [synthetic panel image](../images/reader-translation-result.png).
@@ -71,4 +77,4 @@ Both ZIPs pass integrity and complete runtime-file byte comparison (app20 files,
 
 ## Whole-stage verdict
 
-The complete `73750ad..48ad593` change was independently reviewed against the approved design and plan. Verdict: **Approved for local handoff**, with no Critical, Important or Minor findings. Real Chrome/Preview menu discovery, Services cold launch and selected-text-to-result acceptance remain explicitly unverified until activation; callback, transport and backend checks do not substitute for those checks. The review did not repeat passed suites or modify the source.
+The complete `73750ad..48ad593` change was independently reviewed against the approved design and plan. Verdict: **Approved for local handoff**, with no Critical, Important or Minor findings. The Services-only correction `d5d5b7d` was re-reviewed and approved with no remaining findings. Actual Chrome translation and Preview Service discovery/cold launch now satisfy the activation boundary for the generated examples above. The review did not repeat passed suites or modify the source.
