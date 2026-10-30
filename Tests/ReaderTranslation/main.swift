@@ -134,6 +134,10 @@ func rejects(_ message: String, _ body: () throws -> Void) {
                 assert set(props[key]['items']['required']) == set(props[key]['items']['properties'])
             assert props['translations']['items']['properties']['sourceID']['type'] == 'integer'
             for key in ['terms','structures','examples']: assert props[key]['maxItems'] == 10
+            for key in ['terms','structures']:
+                ids = props[key]['items']['properties']['sourceIDs']
+                assert 'uniqueItems' not in ids, 'strict Structured Outputs rejects sourceIDs.uniqueItems'
+                assert ids['minItems'] == 1 and ids['items']['type'] == 'integer'
             if mode in ['timeout','cancel','orphan']:
                 child = subprocess.Popen([sys.executable, '-c', 'import signal,time; signal.signal(signal.SIGTERM,signal.SIG_IGN); time.sleep(30)'])
                 with open(root+'/child-'+mode, 'w') as f: f.write(str(child.pid))
@@ -141,6 +145,9 @@ func rejects(_ message: String, _ body: () throws -> Void) {
             if mode == 'failure': sys.exit(7)
             result = {'translations':[{'sourceID': b['id'], 'text':'译文'} for b in value['blocks']], 'meaning':'解释', 'terms':[], 'structures':[], 'ambiguity':'', 'examples':[]}
             if mode == 'unknown': result['translations'][0]['sourceID'] = 999
+            if mode in ['duplicate-term-ids','duplicate-structure-ids']:
+                key = 'terms' if mode == 'duplicate-term-ids' else 'structures'
+                result[key] = [{'quote':value['blocks'][0]['text'], 'explanation':'Duplicate IDs must be rejected locally', 'sourceIDs':[1,1]}]
             if mode == 'oversized': result['meaning'] = 'x'*140000
             if mode == 'fileFlood': result['meaning'] = 'x'*300000
             with open(args[args.index('-o')+1], 'w') as f: f.write('bad' if mode == 'malformed' else json.dumps(result))
@@ -177,7 +184,7 @@ func rejects(_ message: String, _ body: () throws -> Void) {
         }
         _ = try await ReaderTranslationCodex(executableURL: fixture("orphan"), timeout: 4).translate(document: document, language: "en")
         try cleaned("orphan")
-        for mode in ["failure", "malformed", "unknown", "oversized", "fileFlood", "timeout"] {
+        for mode in ["failure", "malformed", "unknown", "duplicate-term-ids", "duplicate-structure-ids", "oversized", "fileFlood", "timeout"] {
             do { _ = try await ReaderTranslationCodex(executableURL: fixture(mode), timeout: mode == "timeout" ? 0.8 : 4).translate(document: document, language: "en"); fatalError("Expected provider \(mode) rejection") } catch {}
             try cleaned(mode)
             check(try String(contentsOf: root.appendingPathComponent("calls-" + mode), encoding: .utf8) == "call\n", "No automatic retry: \(mode)")
