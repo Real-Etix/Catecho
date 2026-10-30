@@ -12,8 +12,8 @@ The design iterations established realistic printed typography/texture/tear, con
 | --- | --- |
 | Immutable receipt/presentation/placement | Implemented `2f2429d`; scoped review approved, receipt/native regressions pass |
 | Shared expanded Reader and routing | Implemented `4a29a20`; scoped review approved with one minor feedback issue retained for final review |
-| Radio mode/paper/window integration | In progress |
-| Synthetic native acceptance and reviewed build | Pending |
+| Radio mode/paper/window integration | Implemented `b72b384` + capture-state correction `c83007c`; re-review approved |
+| Synthetic native acceptance and reviewed build | In progress |
 
 ## Discovery and preview evidence
 
