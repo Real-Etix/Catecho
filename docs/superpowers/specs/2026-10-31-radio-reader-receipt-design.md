@@ -2,7 +2,7 @@
 
 Date: 2026-10-31 · Base: `0998a1d` · Branch: `feat/radio-reader-receipt`
 
-Status: proposed design, awaiting user review. The user selected a short attached receipt with an expanded reading view and requested an interactive mockup. On review, they asked for the paper to look more like a real receipt; the revised mockup below addresses that direction. This is not approval of the remaining design or its implementation.
+Status: approved for native implementation on 2026-10-31. After reviewing the centered, slower thermal-paper mockup, the user said: “This looks good now. Please go ahead and implement this receipt design and the integrated Reader features in Catecho.” The implementation plan is `../plans/2026-10-31-radio-reader-receipt.md`.
 
 ## Purpose and visual direction
 
@@ -99,7 +99,7 @@ Errors name the failing source stage and offer existing recovery actions. No cap
 
 This is a native SwiftUI/AppKit presentation change. The approved native books and existing Codex backend stay in place. Do not introduce a webview runtime, fork an unrelated reader application, rewrite media extraction, change library formats or start new subscription integrations.
 
-Proposed responsibilities, to refine into a written implementation plan after approval:
+Approved responsibilities, refined in the implementation plan:
 
 1. **Presentation state and receipt adapter:** a main-actor coordinator tracks mode, active result identity and visible destination. A read-only adapter creates receipt previews from typed existing results, preserving source, language, completeness and available actions. Existing models remain authoritative for operations and data.
 2. **Radio integration and placement:** a small Reader display component, paper surface and deterministic combined-frame calculation. Integrate with `RadioView`, `RadioPlacement` and `DesktopController` without changing feed semantics.

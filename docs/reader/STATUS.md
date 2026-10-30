@@ -4,7 +4,7 @@ Initial-stage base: `f1082af` · Initial branch: `feat/context-reader` · Starte
 
 ## Resume here
 
-The user now requests a unified radio/Reader design, with TLDR appearing as a receipt below the radio. They chose a short attached receipt plus expanded reading view and approved a visual mockup. The [receipt-stage status](RECEIPT-STATUS.md) and linked proposed design record this work. Overall design approval and implementation remain pending; the delivered translation build below stays active during design review.
+The user approved the centered radio receipt and integrated Reader design on 2026-10-31 and requested implementation. The [receipt-stage status](RECEIPT-STATUS.md) and [implementation plan](../superpowers/plans/2026-10-31-radio-reader-receipt.md) track native work from `96164b7`. The delivered 0.13 translation build remains active while the update is prepared.
 
 The user now requests detailed right-click translation and selected Chrome articles + Preview PDFs. They approved the written design and implementation on 2026-10-31. Implementation and whole-stage review are complete; the 0.13.0/build30 app and 0.3.0 companion are active after the user approved activation. Chrome right-click and Preview Services translation, including cold launch, pass with generated text. See [translation-stage status](TRANSLATION-STATUS.md) for artifacts and evidence; await user feedback. The completed Questions stage below remains delivered; no user acceptance of Q&A is inferred from this new request.
 
