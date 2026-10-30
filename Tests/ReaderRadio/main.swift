@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Combine
 
 actor RadioReceiptProvider: ReaderSummarizing {
     var calls = 0
@@ -16,8 +17,28 @@ actor RadioReceiptGate: ReaderSummarizing {
     func started() -> Bool { pending != nil }
     func finish() { pending?.resume(throwing: CancellationError()); pending = nil }
 }
+@MainActor final class RadioCaptureGate {
+    var pending: CheckedContinuation<ReaderCapture?, Error>?
+    var calls = 0
+    func capture() async throws -> ReaderCapture? {
+        calls += 1
+        return try await withCheckedThrowingContinuation { pending = $0 }
+    }
+    func finish(_ capture: ReaderCapture? = nil) { pending?.resume(returning: capture); pending = nil }
+    func fail() { pending?.resume(throwing: ReaderError("Synthetic capture failure")); pending = nil }
+}
+actor RadioTranslationGate: ReaderTranslating {
+    var calls = 0
+    var pending: CheckedContinuation<ReaderTranslationResult, Error>?
+    func translate(document: ReaderTranslationDocument, language: String) async throws -> ReaderTranslationResult {
+        calls += 1
+        return try await withCheckedThrowingContinuation { pending = $0 }
+    }
+    func finish() { pending?.resume(throwing: CancellationError()); pending = nil }
+}
 @main struct ReaderRadioTests {
     @MainActor static func main() async throws {
+        try await captureOwnership()
         let provider = RadioReceiptProvider()
         let controller = ReaderController(provider: provider, integrationEnabled: false)
         var openedControls: ReaderPresentationModel.Destination?
@@ -120,6 +141,93 @@ actor RadioReceiptGate: ReaderSummarizing {
         await controller.shutdown()
         print("PASS mounted native Feed→Reader→Feed redraws without RadioModel changes and preserves feed state")
         print("PASS operation recovery does not infer, Cancel retires owned work, and graceful cleanup finishes")
+    }
+    @MainActor static func captureOwnership() async throws {
+        precondition(RadioLanguage.simplified.readerText("Capturing screen area…") == "正在捕获屏幕区域…")
+        precondition(RadioLanguage.traditional.readerText("Capturing screen area…") == "正在擷取螢幕區域…")
+        for destination in [ReaderPresentationModel.Destination.book, .translation, .library] {
+            let provider = RadioReceiptProvider(), gate = RadioCaptureGate(), translator = RadioTranslationGate()
+            let controller = ReaderController(provider: provider, captureScreen: { try await gate.capture() },
+                integrationEnabled: false, translationProvider: translator)
+            let presentation = controller.presentation, workspace = controller.workspace
+            let actions = ReaderRadioActions(controller: controller, openControls: workspace.navigate)
+            let source = ReaderCapture(schemaVersion: 1, kind: .selection, title: "Retained receipt", text: "Synthetic source.", sourceURL: nil)
+            controller.model.accept(source)
+            await until { presentation.receipt != nil && !controller.model.hasPendingWork }
+            let receipt = presentation.receipt!, revision = presentation.printRevision
+            var reveals = 0
+            controller.requestReveal = { reveals += 1 }
+            workspace.navigate(destination)
+            actions.chooseSource(.screen)
+            await until { gate.pending != nil }; await settle()
+            precondition(gate.calls == 1 && controller.hasPendingCaptureWork, "Screen route must start actual injected capture")
+            precondition(workspace.operationDestination == .summary && actions.operationDestination == .summary,
+                "Active screen capture must own Summary controls regardless of prior navigation")
+            precondition(presentation.captureState == .active && presentation.isBusy && presentation.hasPendingWork && actions.busy && !actions.retiring)
+            precondition(actions.status == "Capturing screen area…" && actions.title == "Screen area" && actions.sourceTitle == nil)
+            precondition(presentation.isShowingPreviousReceipt && presentation.receipt?.id == receipt.id)
+            precondition(presentation.destination == destination && reveals == 0, "Capture must start before any reveal/focus")
+            try controller.submitTranslation(.init(kind: .selection, title: "Waiting", text: "Synthetic waiting translation.", sourceURL: nil))
+            precondition(presentation.destination == destination && controller.translation.pendingCount == 1)
+            actions.openControls(actions.operationDestination)
+            precondition(presentation.destination == .summary, "Operation controls must route to the capture lane")
+            workspace.navigate(.library); workspace.navigate(destination)
+            actions.performPrimary(); await settle()
+            precondition(presentation.captureState == .retiring && !presentation.isBusy && presentation.hasPendingWork && !actions.busy && actions.retiring,
+                "Cancel must retire capture regardless of the visible destination")
+            precondition(actions.primaryLabel == "Finishing cancellation…" && workspace.operationDestination == .summary)
+            precondition(presentation.isShowingPreviousReceipt && presentation.receipt?.id == receipt.id)
+            workspace.revealIncoming(.translation)
+            precondition(presentation.destination == destination, "Retired capture must protect navigation from arrivals")
+            let blockedCalls = await translator.calls
+            precondition(blockedCalls == 0)
+            controller.clearWaitingTranslations(); await settle()
+            var publications = 0, modelPublications = 0
+            let observation = presentation.objectWillChange.sink { publications += 1 }
+            let modelObservation = controller.model.objectWillChange.sink { modelPublications += 1 }
+            gate.finish(source) // A cancelled capture's late result must never become new inference.
+            await until { !controller.hasPendingCaptureWork }; await settle()
+            precondition(presentation.captureState == .idle && !presentation.hasPendingWork && !actions.busy && !actions.retiring && workspace.operationDestination == nil)
+            precondition(publications > 0 && modelPublications == 0, "Final capture cleanup must publish without unrelated model changes")
+            precondition(presentation.receipt?.id == receipt.id && presentation.printRevision == revision)
+            let calls = await provider.calls
+            precondition(calls == 1 && reveals == 0, "Cancelled capture must not infer, print or focus")
+            withExtendedLifetime((observation, modelObservation)) {}
+            // A subsequent capture proves admission reopens; waiting work starts only after its cleanup drains.
+            actions.chooseSource(.screen); await until { gate.pending != nil }
+            try controller.submitTranslation(.init(kind: .selection, title: "After drain", text: "Synthetic queued text.", sourceURL: nil))
+            actions.performPrimary(); await settle()
+            let stillBlocked = await translator.calls
+            precondition(stillBlocked == 0 && gate.calls == 2)
+            gate.finish()
+            await until { await translator.calls == 1 }; await settle()
+            precondition(workspace.operationDestination == .translation && actions.operationDestination == .translation && actions.busy)
+            controller.cancelTranslation(); await translator.finish()
+            await until { !controller.translation.hasPendingWork }; await settle()
+            // Cover normal selector cancellation, capture failure, and successful capture→summary handoff.
+            actions.chooseSource(.screen); await until { gate.pending != nil }
+            precondition(presentation.receipt?.id == receipt.id && presentation.printRevision == revision)
+            switch destination {
+            case .book: gate.finish()
+            case .translation: gate.fail()
+            default:
+                gate.finish(.init(schemaVersion: 1, kind: .screen, title: "New screen excerpt", text: "Synthetic screen text.", sourceURL: nil))
+            }
+            await until { !controller.hasPendingCaptureWork && !controller.model.hasPendingWork }; await settle()
+            precondition(presentation.captureState == .idle && !presentation.hasPendingWork)
+            if destination == .library {
+                precondition(presentation.receipt?.id != receipt.id && presentation.receipt?.title == "New screen excerpt")
+                precondition(presentation.printRevision == revision + 1 && !presentation.isShowingPreviousReceipt)
+                let completedCalls = await provider.calls
+                precondition(completedCalls == 2)
+            } else {
+                precondition(presentation.receipt?.id == receipt.id && presentation.printRevision == revision && presentation.isShowingPreviousReceipt)
+                let unchangedCalls = await provider.calls
+                precondition(unchangedCalls == 1)
+            }
+            await controller.shutdown()
+            print("PASS synthetic capture from \(destination): ownership, previous receipt, arrivals, Cancel, retired cleanup, drained publication and queue admission")
+        }
     }
     @MainActor static func capture(_ host: NSHostingView<RadioView>, window: NSWindow) -> Data {
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))

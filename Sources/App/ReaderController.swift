@@ -35,7 +35,7 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
     private let captureWork = ReaderOwnedWork()
     private let captureScreen: @MainActor () async throws -> ReaderCapture?
     private var captureID = UUID()
-    private var capturing = false
+    private var capturing = false { didSet { publishCaptureState() } }
     private var hotKey: EventHotKeyRef?
     private var hotKeyHandler: EventHandlerRef?
     override convenience init() {
@@ -99,7 +99,9 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
             self.requestReveal?()
         }
         translation.stateDidChange = { [weak self] in self?.scheduleTranslationPump() }
-        captureWork.pendingWorkDidChange = { [weak self] in self?.scheduleTranslationPump() }
+        captureWork.pendingWorkDidChange = { [weak self] in
+            self?.publishCaptureState(); self?.scheduleTranslationPump()
+        }
         for publisher in [model.objectWillChange, book.objectWillChange, library.objectWillChange, books.objectWillChange] {
             publisher.sink { [weak self] _ in self?.scheduleTranslationPump() }.store(in: &admissionObservers)
         }
@@ -204,6 +206,9 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
     var translationOwnsWork: Bool { translation.isBusy || translation.hasPendingWork }
     var isBookBusy: Bool { book.isBusy || book.hasPendingWork }
     var hasPendingCaptureWork: Bool { captureWork.hasPendingWork }
+    private func publishCaptureState() {
+        presentation.updateCaptureState(capturing ? .active : (captureWork.hasPendingWork ? .retiring : .idle))
+    }
     private var canStartBookWork: Bool {
         !translationOwnsWork && !captureWork.isShuttingDown && !capturing && !captureWork.hasPendingWork && !model.isBusy && !model.hasPendingWork && !isBookBusy
     }
@@ -220,7 +225,7 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
     }
     func nextCapture() { next() }
     func retryReading() {
-        guard !translationOwnsWork, !captureWork.isShuttingDown, !isBookBusy, !capturing, !model.isBusy else { return }
+        guard !translationOwnsWork, !captureWork.isShuttingDown, !isBookBusy, !capturing, !captureWork.hasPendingWork, !model.isBusy else { return }
         model.retry()
     }
     func summarizeBookSelection() {
@@ -299,7 +304,7 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
         do {
             model.pendingCount = try inbox.pendingCount()
             if inboxArrival.observe(model.pendingCount) { pendingArrivalReveal = true }
-            if !translationOwnsWork && !model.isBusy && !capturing && model.document == nil && model.pendingCount > 0 {
+            if !translationOwnsWork && !model.isBusy && !capturing && !captureWork.hasPendingWork && model.document == nil && model.pendingCount > 0 {
                 pendingArrivalReveal = false; next()
             } else if pendingArrivalReveal && !capturing {
                 pendingArrivalReveal = false; workspace.revealIncoming(.summary); requestReveal?()
@@ -307,7 +312,7 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
         } catch { model.notice = "A browser capture could not be opened: \(error.localizedDescription)" }
     }
     private func next() {
-        guard !translationOwnsWork, let inbox, !isBookBusy, !captureWork.isShuttingDown, !model.isBusy && !capturing else { return }
+        guard !translationOwnsWork, let inbox, !isBookBusy, !captureWork.isShuttingDown, !model.isBusy && !capturing && !captureWork.hasPendingWork else { return }
         do {
             if let capture = try inbox.dequeue() { model.accept(capture); revealReading() }
             model.pendingCount = try inbox.pendingCount()

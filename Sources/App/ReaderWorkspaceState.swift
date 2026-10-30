@@ -26,7 +26,7 @@ import Combine
         restorePageDraft()
     }
     var operationDestination: ReaderPresentationModel.Destination? {
-        if reader.isBusy || reader.hasPendingWork { return .summary }
+        if presentation.captureState != .idle || reader.isBusy || reader.hasPendingWork { return .summary }
         if book.isBusy || book.hasPendingWork { return .book }
         if translation.isBusy || translation.hasPendingWork { return .translation }
         return nil
@@ -47,8 +47,7 @@ import Combine
     }
     /// Arrival may reveal counts, but may not displace another lane's controls.
     func revealIncoming(_ destination: ReaderPresentationModel.Destination) {
-        guard !reader.isBusy, !reader.hasPendingWork, !book.isBusy, !book.hasPendingWork,
-              !translation.isBusy, !translation.hasPendingWork else { return }
+        guard operationDestination == nil else { return }
         navigate(destination)
     }
     func focusSource(_ id: Int, in destination: ReaderPresentationModel.Destination) {

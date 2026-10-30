@@ -7,6 +7,9 @@ import CryptoKit
     enum Mode { case feed, reader }
     enum Destination { case summary, book, translation, library }
     enum LibraryCategory { case readings, books }
+    /// A projection of controller-owned capture work, never a second job owner.
+    enum CaptureState { case idle, active, retiring }
+    @Published private(set) var captureState: CaptureState = .idle
     @Published private(set) var mode: Mode = .feed
     @Published private(set) var destination: Destination = .summary
     @Published private(set) var libraryCategory: LibraryCategory = .readings
@@ -30,6 +33,9 @@ import CryptoKit
     private var seen: [Lane: String] = [:]
     private var receiptLane: Lane?
     private var latestRequestLane: Lane?
+    // Keep the retained result previous after selector cancellation or failure,
+    // without assigning a new result identity before capture succeeds.
+    private var awaitingCaptureResult = false
     private var invalidKeys = Set(Lane.allCases)
     private var cachedKeys: [Lane: String] = [:]
     private var dirty: [Lane] = []
@@ -59,7 +65,7 @@ import CryptoKit
         busy.removeDuplicates().sink { [weak self] value in
             if value {
                 self?.generations[lane] = UUID(); self?.invalidKeys.insert(lane)
-                self?.latestRequestLane = lane
+                self?.latestRequestLane = lane; self?.awaitingCaptureResult = false
             }
         }.store(in: &subscriptions)
     }
@@ -74,6 +80,14 @@ import CryptoKit
             let lanes = self.dirty; self.dirty = []; self.scheduled = false
             self.refresh(lanes, printing: true)
         }
+    }
+    /// Called by the controller on activity changes and final owned-work drain.
+    /// Capture alone cannot invalidate a result identity or create a print.
+    func updateCaptureState(_ value: CaptureState) {
+        guard captureState != value else { return }
+        captureState = value
+        if value == .active { awaitingCaptureResult = true; latestRequestLane = .reading }
+        updateOperationState(); presentationDidChange?()
     }
     func setMode(_ value: Mode) { mode = value; presentationDidChange?() }
     func route(to value: Destination) {
@@ -127,6 +141,7 @@ import CryptoKit
         presentRestored(snapshot, lane: .book)
     }
     private func presentRestored(_ snapshot: ReaderReceiptSnapshot, lane: Lane) {
+        awaitingCaptureResult = false
         seen[lane] = key(lane); receipt = snapshot; receiptLane = lane; latestRequestLane = lane
         expandedReceipt = snapshot; mode = .reader; destination = Self.destination(for: snapshot.kind)
         focusedSourceID = nil; pendingPrintRevision = nil; updateOperationState(); presentationDidChange?()
@@ -134,6 +149,7 @@ import CryptoKit
     private func refresh(_ lanes: [Lane], printing: Bool) {
         for lane in lanes {
             guard !busy(lane), let id = key(lane), seen[lane] != id, let snapshot = snapshot(lane, id: id) else { continue }
+            awaitingCaptureResult = false
             seen[lane] = id; receipt = snapshot; receiptLane = lane
             if printing {
                 printRevision += 1; pendingPrintRevision = printRevision
@@ -143,11 +159,11 @@ import CryptoKit
         updateOperationState(); presentationDidChange?()
     }
     private func updateOperationState() {
-        isBusy = reader.isBusy || book.isBusy || book.questions.isBusy || translation.isBusy
-        hasPendingWork = reader.hasPendingWork || book.hasPendingWork || translation.hasPendingWork
+        isBusy = captureState == .active || reader.isBusy || book.isBusy || book.questions.isBusy || translation.isBusy
+        hasPendingWork = captureState != .idle || reader.hasPendingWork || book.hasPendingWork || translation.hasPendingWork
         isShowingPreviousReceipt = receipt.map { value in
             receiptLane.map { lane in
-                isBusy || (latestRequestLane.map { $0 != lane } ?? false) || key(lane) != value.id
+                isBusy || awaitingCaptureResult || (latestRequestLane.map { $0 != lane } ?? false) || key(lane) != value.id
             } ?? false
         } ?? false
     }

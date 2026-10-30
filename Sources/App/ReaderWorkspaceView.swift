@@ -92,8 +92,8 @@ struct ReaderWorkspaceView: View {
         self.onCopyReceipt = onCopyReceipt
         self.onSaveReceipt = onSaveReceipt
     }
-    private var externalReadingBusy: Bool { book.isBusy || book.hasPendingWork || translation.hasPendingWork }
-    private var externalBookBusy: Bool { reader.isBusy || reader.hasPendingWork || translation.hasPendingWork }
+    private var externalReadingBusy: Bool { presentation.captureState != .idle || book.isBusy || book.hasPendingWork || translation.hasPendingWork }
+    private var externalBookBusy: Bool { presentation.captureState != .idle || reader.isBusy || reader.hasPendingWork || translation.hasPendingWork }
     var body: some View {
         VStack(spacing: 0) {
             ReaderWorkspaceChrome(presentation: presentation, localize: localize,
@@ -101,6 +101,15 @@ struct ReaderWorkspaceView: View {
                 onSelection: onSelection, onClipboard: onClipboard, onScreen: onScreen, onVideo: onVideo,
                 onMediaFile: onMediaFile, onBook: { state.navigate(.book); onBook() }, onTranslateClipboard: onTranslateClipboard,
                 sourcesBusy: reader.isBusy || externalReadingBusy)
+            if presentation.captureState != .idle {
+                HStack(spacing: 10) {
+                    ProgressView().controlSize(.small)
+                    Text(localize(presentation.captureState == .active ? "Capturing screen area…" : "Finishing cancellation…"))
+                        .accessibilityAddTraits(.updatesFrequently)
+                    Spacer()
+                    if presentation.captureState == .active { Button(localize("Cancel"), action: onCancel) }
+                }.font(.system(size: 12)).padding(.horizontal, 20).padding(.vertical, 10)
+            }
             if presentation.destination == .library {
                 Picker(localize("Library"), selection: Binding(get: { presentation.libraryCategory }, set: state.selectLibraryCategory)) {
                     Text(localize("Readings")).tag(ReaderPresentationModel.LibraryCategory.readings)

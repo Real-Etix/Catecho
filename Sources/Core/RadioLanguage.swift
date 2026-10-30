@@ -517,6 +517,7 @@ extension RadioLanguage {
         "Needs attention": ("需要处理", "需要處理"),
         "Preparing transcript…": ("正在准备转录…", "正在準備轉錄…"),
         "Extracting book text…": ("正在提取图书文字…", "正在擷取圖書文字…"),
+        "Capturing screen area…": ("正在捕获屏幕区域…", "正在擷取螢幕區域…"),
         "Finishing cancellation…": ("正在完成取消…", "正在完成取消…"),
         "Translating selected text…": ("正在翻译所选文字…", "正在翻譯所選文字…"),
         "Reading this excerpt…": ("正在阅读摘录…", "正在閱讀摘錄…"),

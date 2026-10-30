@@ -53,8 +53,11 @@ import SwiftUI
 }
 
 extension ReaderRadioActions {
-    var busy: Bool { presentation.isBusy || controller.hasPendingCaptureWork || controller.book.isImporting }
+    var busy: Bool { presentation.isBusy || controller.book.isImporting }
     var retiring: Bool { !busy && presentation.hasPendingWork }
+    private var showsCapture: Bool {
+        presentation.captureState == .active || (presentation.captureState == .retiring && !busy)
+    }
     var error: String? {
         switch operationDestination {
         case .translation: controller.translation.error
@@ -64,7 +67,8 @@ extension ReaderRadioActions {
         }
     }
     var sourceTitle: String? {
-        switch operationDestination {
+        if showsCapture { return nil }
+        return switch operationDestination {
         case .translation: controller.translation.displayDocument?.selection.title
         case .book: controller.book.document?.title
         case .summary: controller.model.document?.capture.title
@@ -72,7 +76,8 @@ extension ReaderRadioActions {
         }
     }
     var title: String {
-        switch operationDestination {
+        if showsCapture { return "Screen area" }
+        return switch operationDestination {
         case .translation: controller.translation.displayDocument?.selection.title ?? "What are you reading?"
         case .book: controller.book.document?.title ?? "Choose a book"
         case .summary: controller.model.document?.capture.title ?? (controller.model.isPreparingMedia ? "Media transcript" : "What are you reading?")
@@ -80,6 +85,7 @@ extension ReaderRadioActions {
         }
     }
     var status: String {
+        if presentation.captureState == .active { return "Capturing screen area…" }
         if controller.model.isPreparingMedia { return "Preparing transcript…" }
         if controller.book.isImporting { return "Extracting book text…" }
         if retiring { return "Finishing cancellation…" }
@@ -96,6 +102,7 @@ extension ReaderRadioActions {
         return presentation.receipt == nil ? "Choose a source" : "Ready to read"
     }
     var context: String {
+        if showsCapture { return "Screen area" }
         if let error { return error }
         switch operationDestination {
         case .translation: return controller.translation.displayDocument.map { $0.selection.kind == .clipboard ? "Copied text only" : "Selected text only" } ?? "Choose selected or copied text"
