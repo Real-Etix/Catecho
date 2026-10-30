@@ -9,11 +9,29 @@ struct ReaderInbox {
     let directory: URL
     init(directory: URL = ReaderInbox.defaultDirectory) { self.directory = directory }
 
-    func pendingCount() throws -> Int { try candidates().count }
+    func pendingCount() throws -> Int { try candidates(translation: false).count }
+    func pendingTranslationCount() throws -> Int { try candidates(translation: true).count }
 
     func dequeue() throws -> ReaderCapture? {
+        try consume(translation: false, maximumBytes: ReaderCapture.maximumTransportBytes) { data in
+            // Codable legacy captures ignore unknown keys. A typed envelope must
+            // never become a summary even if it also supplies legacy fields.
+            if let object = try JSONSerialization.jsonObject(with: data) as? [String: Any], object.keys.contains("type") {
+                throw ReaderError("A typed request cannot be read as a queued summary.")
+            }
+            return try ReaderCapture.decode(data: data)
+        }
+    }
+
+    func dequeueTranslation() throws -> ReaderTranslationSelection? {
+        try consume(translation: true, maximumBytes: ReaderTranslationRequest.maximumEncodedBytes) {
+            try ReaderTranslationRequest.decode(data: $0).selection
+        }
+    }
+
+    private func consume<Value>(translation: Bool, maximumBytes: Int, decode: (Data) throws -> Value) throws -> Value? {
         let fm = FileManager.default
-        for url in try candidates() {
+        for url in try candidates(translation: translation) {
             // Remove each consumed request even if it is malformed; never retry hidden input forever.
             defer { try? fm.removeItem(at: url) }
             let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
@@ -21,18 +39,21 @@ struct ReaderInbox {
             defer { close(fd) }
             var info = stat()
             guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_uid == getuid(),
-                  info.st_size > 0, info.st_size <= ReaderCapture.maximumTransportBytes else {
+                  info.st_size > 0, info.st_size <= maximumBytes else {
                 throw ReaderError("A queued capture was invalid or oversized. Select a smaller passage and try again.")
             }
             if Date().timeIntervalSince1970 - Double(info.st_mtimespec.tv_sec) > 86_400 { continue }
             let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: false)
-            let data = try handle.read(upToCount: ReaderCapture.maximumTransportBytes + 1) ?? Data()
-            return try ReaderCapture.decode(data: data)
+            let data = try handle.read(upToCount: maximumBytes + 1) ?? Data()
+            guard data.count <= maximumBytes else {
+                throw ReaderError("A queued request was oversized. Select a smaller passage and try again.")
+            }
+            return try decode(data)
         }
         return nil
     }
 
-    private func candidates() throws -> [URL] {
+    private func candidates(translation: Bool) throws -> [URL] {
         let fm = FileManager.default
         var info = stat()
         if lstat(directory.path, &info) != 0 {
@@ -45,7 +66,7 @@ struct ReaderInbox {
         }
         guard chmod(directory.path, 0o700) == 0 else { throw ReaderError("The Catecho reading inbox could not be made private.") }
         let urls = try fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles])
-            .filter { $0.pathExtension == "json" }
+            .filter { $0.pathExtension == "json" && $0.lastPathComponent.hasPrefix("translation-") == translation }
         return urls.sorted {
             let left = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
             let right = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast

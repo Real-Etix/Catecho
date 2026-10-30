@@ -14,10 +14,13 @@ import sys
 import tempfile
 from urllib.parse import urlsplit
 import uuid
+import unicodedata
 
 MAX_MESSAGE_BYTES = 256 * 1024
 MAX_TEXT_BYTES = 80_000
 MAX_PENDING = 20
+MAX_TRANSLATION_BYTES = 128 * 1024
+MAX_TRANSLATION_TEXT_BYTES = 12_000
 
 
 class NativeEOF(ValueError):
@@ -60,7 +63,7 @@ def write_message(stream, value):
 
 
 def validate_capture(value):
-    if not isinstance(value, dict) or type(value.get("schemaVersion")) is not int or value["schemaVersion"] != 1:
+    if not isinstance(value, dict) or "type" in value or type(value.get("schemaVersion")) is not int or value["schemaVersion"] != 1:
         raise ValueError("Unsupported capture schema.")
     if value.get("kind") not in ("selection", "page", "screen", "clipboard"):
         raise ValueError("Unsupported capture kind.")
@@ -87,8 +90,46 @@ def validate_capture(value):
     return clean
 
 
+def validate_translation_request(value):
+    if (not isinstance(value, dict) or value.get("type") != "translation-request"
+            or type(value.get("schemaVersion")) is not int or value["schemaVersion"] != 1):
+        raise ValueError("Unsupported translation request schema.")
+    if len(json.dumps(value, ensure_ascii=False).encode("utf-8")) > MAX_TRANSLATION_BYTES:
+        raise ValueError("Translation request exceeds 128 KiB. Select a smaller passage.")
+    selection = value.get("selection")
+    if not isinstance(selection, dict) or selection.get("kind") not in ("selection", "clipboard"):
+        raise ValueError("Unsupported translation selection kind.")
+    title, text = selection.get("title"), selection.get("text")
+    if not isinstance(title, str) or not isinstance(text, str) or not text.strip() or "\0" in text or "\0" in title:
+        raise ValueError("Select nonblank text without NUL characters.")
+    if len(text.encode("utf-8")) > MAX_TRANSLATION_TEXT_BYTES:
+        raise ValueError("The selection exceeds 12,000 UTF-8 bytes. Select a smaller passage.")
+    if len(title.encode("utf-8")) > 512:
+        raise ValueError("Translation title exceeds 512 UTF-8 bytes.")
+    source = selection.get("sourceURL")
+    if source is not None:
+        if (not isinstance(source, str) or len(source.encode("utf-8")) > 4096
+                or any(c.isspace() or unicodedata.category(c) in ("Cc", "Cf") for c in source)):
+            raise ValueError("Invalid translation source URL.")
+        try:
+            parsed = urlsplit(source)
+            if (parsed.scheme.lower() not in ("http", "https") or not parsed.hostname or "\\" in parsed.netloc
+                    or parsed.username is not None or parsed.password is not None):
+                raise ValueError("Invalid translation source URL.")
+        except ValueError as exc:
+            raise ValueError("Invalid translation source URL.") from exc
+    clean = {"kind": selection["kind"], "title": title, "text": text.replace("\r\n", "\n").replace("\r", "\n")}
+    if source is not None:
+        clean["sourceURL"] = source
+    return {"type": "translation-request", "schemaVersion": 1, "selection": clean}
+
+
 def enqueue_capture(value, inbox):
     value = validate_capture(value)
+    return _enqueue(value, inbox)
+
+
+def _enqueue(value, inbox, prefix=""):
     inbox = Path(inbox)
     if inbox.is_symlink():
         raise ValueError("The Catecho inbox must be a private directory.")
@@ -110,7 +151,7 @@ def enqueue_capture(value, inbox):
             raise ValueError("Catecho's reading queue is full. Open Catecho and finish or cancel queued items.")
         data = json.dumps(value, ensure_ascii=False).encode("utf-8")
         fd, temporary = tempfile.mkstemp(prefix=".capture-", dir=inbox)
-        destination = inbox / (str(uuid.uuid4()) + ".json")
+        destination = inbox / (prefix + str(uuid.uuid4()) + ".json")
         try:
             with os.fdopen(fd, "wb") as handle:
                 os.fchmod(handle.fileno(), 0o600)
@@ -127,13 +168,17 @@ def enqueue_capture(value, inbox):
 
 
 def handle_message(value, inbox, app, launcher):
-    destination = enqueue_capture(value, inbox)
+    translating = isinstance(value, dict) and value.get("type") == "translation-request"
+    destination = (_enqueue(validate_translation_request(value), inbox, "translation-")
+                   if translating else enqueue_capture(value, inbox))
     try:
         launcher(["/usr/bin/open", "-a", str(app)])
     except Exception:
         destination.unlink(missing_ok=True)
         raise
-    return {"ok": True, "message": "Sent to Catecho. Open its reader panel for the summary."}
+    message = ("Sent to Catecho. Open its translation panel for translation and explanation." if translating
+               else "Sent to Catecho. Open its reader panel for the summary.")
+    return {"ok": True, "message": message}
 
 
 def serve(source, output, jobs, inbox, app, launcher, clock=time.time, deadline=None):
@@ -159,6 +204,8 @@ def serve(source, output, jobs, inbox, app, launcher, clock=time.time, deadline=
             return
         if frame_size > MAX_MESSAGE_BYTES:
             raise ValueError("Capture metadata is too large.")
+        if isinstance(value, dict) and value.get("type") == "translation-request" and frame_size > MAX_TRANSLATION_BYTES:
+            raise ValueError("Translation metadata is too large.")
         result = handle_message(value, inbox, app, launcher)
     except ValueError:
         result = {"ok": False, "error": "Invalid or oversized browser capture. Select a smaller passage and check setup."}

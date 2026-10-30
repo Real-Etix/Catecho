@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Read with Catecho",
   "version": "0.2.0",
-  "description": "Send an explicitly chosen page or passage to your local Catecho reader.",
+  "description": "Read an explicitly chosen page or translate and explain selected text with your local Catecho reader.",
   "permissions": [
     "activeTab",
     "scripting",

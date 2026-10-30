@@ -70,7 +70,7 @@ class HostTests(unittest.TestCase):
                 host.handle_message(capture(), inbox, Path("/tmp/app.app"), fail)
             self.assertEqual(list(inbox.glob("*.json")), [])
 
-    def test_concurrent_admission_is_bounded(self):
+    def test_concurrent_summary_translation_admission_is_bounded(self):
         with tempfile.TemporaryDirectory() as tmp:
             inbox = Path(tmp) / "inbox"
             inbox.mkdir(mode=0o700)
@@ -87,11 +87,14 @@ def slow(*args, **kwargs):
     return original(*args, **kwargs)
 host.tempfile.mkstemp = slow
 try:
-    host.enqueue_capture({'schemaVersion':1,'kind':'page','title':'Fixture','text':'Synthetic'}, sys.argv[2])
+    value = {'schemaVersion':1,'kind':'page','title':'Fixture','text':'Synthetic'}
+    if sys.argv[3] == '1':
+        value = {'type':'translation-request','schemaVersion':1,'selection':{'kind':'selection','title':'Fixture','text':'Synthetic'}}
+    host.handle_message(value, sys.argv[2], '/tmp/Fixture.app', lambda args: None)
 except ValueError:
     sys.exit(2)
 """
-            workers = [subprocess.Popen([sys.executable, "-c", script, str(MODULE), str(inbox)]) for _ in range(4)]
+            workers = [subprocess.Popen([sys.executable, "-c", script, str(MODULE), str(inbox), str(i % 2)]) for i in range(4)]
             statuses = [worker.wait(timeout=10) for worker in workers]
             self.assertEqual(statuses.count(0), 1)
             self.assertEqual(statuses.count(2), 3)
@@ -123,6 +126,91 @@ except ValueError:
                 (target / f"{i}.json").write_text("{}")
             with self.assertRaises(ValueError):
                 host.enqueue_capture(capture(), target)
+
+
+class TranslationHostTests(unittest.TestCase):
+    def test_typed_envelope_is_never_accepted_as_legacy_capture(self):
+        with self.assertRaises(ValueError):
+            host.validate_capture({**capture(), "type": "translation-request", "selection": {"kind": "selection", "title": "Fixture", "text": "Only these words"}})
+
+    def request(self, **changes):
+        return {"type": "translation-request", "schemaVersion": 1, "selection": {
+            "kind": "selection", "title": "Fixture", "text": "  Text\r\n    code\r\n", "sourceURL": "https://example.test/a", **changes}}
+
+    def test_clean_exact_envelope_preserves_selection(self):
+        value = self.request(extra="discard")
+        value["extra"] = "discard"
+        clean = host.validate_translation_request(value)
+        self.assertEqual(set(clean), {"type", "schemaVersion", "selection"})
+        self.assertEqual(set(clean["selection"]), {"kind", "title", "text", "sourceURL"})
+        self.assertEqual(clean["selection"]["text"], "  Text\n    code\n")
+        self.assertEqual(host.validate_translation_request(self.request(text="中" * 4000))["selection"]["text"], "中" * 4000)
+        self.assertEqual(host.validate_translation_request(self.request(title="", sourceURL=None))["selection"]["title"], "")
+        self.assertEqual(host.validate_translation_request(self.request(title="x" * 512, sourceURL="HTTPS://example.test/" + "x" * (4096 - 21)))["selection"]["title"], "x" * 512)
+
+    def test_rejects_invalid_translation_and_legacy_type_confusion(self):
+        for changes in [{"text": " "}, {"text": "中" * 4001}, {"text": "x\0"}, {"title": "x\0"},
+                        {"title": "x" * 513}, {"sourceURL": "https://example.test/" + "x" * 4096},
+                        {"sourceURL": "https://user:p@example.test"}, {"sourceURL": "https://example.test/\t"},
+                        {"sourceURL": "file:///private/test"}, {"sourceURL": "https://example.test\\private"}, {"kind": "page"}, {"text": "\r\n" * 6000 + "x"}]:
+            with self.subTest(changes=list(changes)), self.assertRaises(ValueError):
+                host.validate_translation_request(self.request(**changes))
+        for changes in [{"type": "unknown"}, {"schemaVersion": 2}, {"schemaVersion": True}, {"selection": None}]:
+            with self.assertRaises(ValueError):
+                host.validate_translation_request({**self.request(), **changes})
+        with self.assertRaises(ValueError):
+            host.validate_capture({**capture(), "type": "translation-request", "selection": self.request()["selection"]})
+
+    def test_translation_publication_prefix_private_atomic_and_response(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            inbox = Path(tmp) / "inbox"
+            original = host.os.replace
+            publications = []
+            def replace(source, destination):
+                self.assertEqual(list(inbox.glob("*.json")), [])
+                self.assertEqual(Path(source).stat().st_mode & 0o777, 0o600)
+                publications.append(destination)
+                original(source, destination)
+            host.os.replace = replace
+            try:
+                response = host.handle_message(self.request(), inbox, Path("/tmp/Fixture.app"), lambda args: None)
+            finally:
+                host.os.replace = original
+            self.assertIn("translation", response["message"])
+            self.assertEqual(len(publications), 1)
+            self.assertTrue(publications[0].name.startswith("translation-"))
+            self.assertEqual(json.loads(publications[0].read_text()), host.validate_translation_request(self.request()))
+            self.assertEqual(inbox.stat().st_mode & 0o777, 0o700)
+            self.assertEqual([p.name for p in inbox.iterdir() if p.name.startswith(".capture-")], [])
+            # Both lanes share one queue bound.
+            for i in range(host.MAX_PENDING - 1):
+                host.enqueue_capture(capture(), inbox)
+            with self.assertRaises(ValueError):
+                host.handle_message(self.request(), inbox, Path("/tmp/Fixture.app"), lambda args: None)
+
+    def test_unknown_envelopes_oversized_frames_and_launch_failure_publish_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            inbox = Path(tmp) / "inbox"
+            for value in [{**self.request(), "type": "unknown"}, {**self.request(), "schemaVersion": 9}]:
+                with self.assertRaises(ValueError):
+                    host.handle_message(value, inbox, Path("/tmp/Fixture.app"), lambda args: None)
+            def fail(args):
+                raise OSError("fail")
+            with self.assertRaises(OSError):
+                host.handle_message(self.request(), inbox, Path("/tmp/Fixture.app"), fail)
+            self.assertEqual(list(inbox.glob("*.json")), [])
+            sys.path.insert(0, str(MODULE.parent))
+            try:
+                value = {**self.request(), "ignored": "x" * (128 * 1024)}
+                frame, output = io.BytesIO(), io.BytesIO()
+                host.write_message(frame, value)
+                frame.seek(0)
+                host.serve(frame, output, Path(tmp) / "jobs", inbox, Path("/tmp/Fixture.app"), lambda args: None)
+                output.seek(0)
+                self.assertFalse(host.read_message(output)["ok"])
+                self.assertEqual(list(inbox.glob("*.json")), [])
+            finally:
+                sys.path.pop(0)
 
 
 if __name__ == "__main__":

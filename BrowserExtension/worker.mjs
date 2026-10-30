@@ -5,11 +5,38 @@ installVideoJobs(chrome);
 
 export async function sendCapture(capture) {
   validateCapture(capture);
+  return sendNative(capture);
+}
+
+async function sendNative(value) {
   let response;
-  try { response = await chrome.runtime.sendNativeMessage('com.catecho.reader', capture); }
+  try { response = await chrome.runtime.sendNativeMessage('com.catecho.reader', value); }
   catch { throw new Error('Catecho is not connected. Follow the extension README to install its native host, then retry.'); }
   if (!response?.ok) throw new Error(response?.error || 'Catecho could not accept this capture.');
   return response;
+}
+
+const byteLength = value => new TextEncoder().encode(value).length;
+function usableTranslationURL(value) {
+  if (typeof value !== 'string' || byteLength(value) > 4096 || /[\s\p{Cc}\p{Cf}]/u.test(value)) return false;
+  const authority = value.match(/^https?:\/\/([^/?#]+)/i)?.[1];
+  if (!authority || authority.includes('\\') || authority.includes('@')) return false;
+  try {
+    const url = new URL(value);
+    return ['http:', 'https:'].includes(url.protocol) && !!url.hostname && !url.username && !url.password;
+  } catch { return false; }
+}
+
+function translationRequest(tab, text, frameURL) {
+  if (typeof text !== 'string' || !text.trim() || text.includes('\0')) throw new Error('Select nonblank text to translate.');
+  if (byteLength(text) > 12000) throw new Error('The selection exceeds 12,000 UTF-8 bytes. Select a smaller passage.');
+  const title = tab?.title ?? '';
+  if (typeof title !== 'string' || byteLength(title) > 512 || title.includes('\0')) throw new Error('The translation title must be at most 512 UTF-8 bytes without NUL characters.');
+  const sourceURL = usableTranslationURL(frameURL) ? frameURL : tab?.url;
+  if (!usableTranslationURL(sourceURL)) throw new Error('Use a normal HTTP(S) webpage to translate a selection.');
+  const request = {type: 'translation-request', schemaVersion: 1, selection: {kind: 'selection', title, text: text.replace(/\r\n?/g, '\n'), sourceURL}};
+  if (byteLength(JSON.stringify(request)) > 128 * 1024) throw new Error('The translation request is too large. Select a smaller passage.');
+  return request;
 }
 
 async function currentCapture(tab, selectionText, frameURL) {
@@ -21,11 +48,13 @@ async function currentCapture(tab, selectionText, frameURL) {
   return results[0].result;
 }
 
-async function perform(tab, selection, frameURL) {
+async function perform(tab, selection, frameURL, translating = false) {
   try {
-    const response = await sendCapture(await currentCapture(tab, selection, frameURL));
+    const response = translating
+      ? await sendNative(translationRequest(tab, selection, frameURL))
+      : await sendCapture(await currentCapture(tab, selection, frameURL));
     await chrome.action.setBadgeText({text: ''});
-    await chrome.action.setTitle({title: 'Sent to Catecho — open its reader panel'});
+    await chrome.action.setTitle({title: translating ? 'Sent to Catecho — open its translation panel' : 'Sent to Catecho — open its reader panel'});
     return response;
   } catch (error) {
     await chrome.action.setBadgeText({text: '!'});
@@ -38,9 +67,11 @@ async function perform(tab, selection, frameURL) {
 chrome.runtime.onInstalled.addListener(async () => {
   await chrome.contextMenus.removeAll();
   chrome.contextMenus.create({id: 'catecho-page', title: 'Read page with Catecho', contexts: ['page'], documentUrlPatterns: ['http://*/*', 'https://*/*']});
+  chrome.contextMenus.create({id: 'catecho-translate-selection', title: 'Translate & Explain with Catecho', contexts: ['selection'], documentUrlPatterns: ['http://*/*', 'https://*/*']});
   chrome.contextMenus.create({id: 'catecho-selection', title: 'Read selection with Catecho', contexts: ['selection'], documentUrlPatterns: ['http://*/*', 'https://*/*']});
 });
 chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId === 'catecho-translate-selection') return perform(tab, info.selectionText, info.frameUrl, true);
   if (!['catecho-page', 'catecho-selection'].includes(info.menuItemId)) return;
   return perform(tab, info.menuItemId === 'catecho-selection' ? info.selectionText : undefined, info.frameUrl);
 });
