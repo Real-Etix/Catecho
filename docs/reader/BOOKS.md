@@ -4,6 +4,8 @@ Native book reading adds local PDF/EPUB import, cited chapter or book summaries,
 
 ![Synthetic Book Reader result](../images/reader-book-result.png)
 
+The Questions preview adds a **Summary / Ask** switch for questions about this book's extracted text. See [Ask about a book](QUESTIONS.md) for cited answers, scope, usage and session-only storage.
+
 ## Read a book
 
 1. Choose **Book…** in Context Reader and select a local PDF or EPUB. This first step extracts text on this Mac; it does not call Codex or save a record.

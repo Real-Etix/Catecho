@@ -23,15 +23,18 @@ The Codex CLI must already be installed and signed in. The app checks `~/.local/
 | **Video link** | Prepares captions or local speech transcription from accessible YouTube/Bilibili links, then summarizes; see [media setup](MEDIA.md) |
 | **Audio/video file** | Transcribes an explicitly chosen local file, then summarizes with timestamps |
 | **Book…** | Imports a local PDF/EPUB for coverage inspection, then explicit chapter/page or whole-book summarization; see [book reading](BOOKS.md) |
+| **Book → Ask** | Answers an explicit question about the selected extracted book text, with original citations; see [book questions](QUESTIONS.md) |
 | **Browser companion** | Sends selected or rendered page text to the same panel; see [browser setup](../../BrowserExtension/README.md) |
 
 Accessibility permission is requested when you use Selection. Screen capture permission is requested when you use Screen Area. If an application does not expose its selection, copy the passage and choose Clipboard. Permission flows and app compatibility vary; the actual user-operated capture flows have not been exercised by automated development tests.
 
-Reader controls currently use English labels. Choose **Source language**, **English**, **简体中文** or **繁體中文** in the Output control. For ordinary captured excerpts, changing the output language reruns the current capture and consumes another Codex request. In the Book pane, changing language or scope only updates preflight; choose Summarize explicitly. Cancel stops the active request. Retry uses the same captured text. Copy summary copies the TLDR and cited points; source passages remain in the panel for checking.
+Reader controls currently use English labels. Choose **Source language**, **English**, **简体中文** or **繁體中文** in the Output control. For ordinary captured excerpts, changing the output language reruns the current capture and consumes another Codex request. In the Book pane, changing language or scope only updates preflight; choose Summarize or Ask explicitly. Cancel stops the active request. Retry uses the same captured text. Copy summary copies the TLDR and cited points; source passages remain in the panel for checking.
 
 The panel preserves your current item. A new browser request reveals a **Next capture** count; it does not replace a result you have not finished reading. Hide the panel with Escape or its close control. Quit Catecho to stop the background reader and active inference. The app waits for capture and inference cleanup before exiting.
 
 Choose **Save** after a summary finishes to keep it on this Mac. **Library** searches saved text and summaries and reopens a result without another Codex request. Saving is manual; unsaved results remain in memory. See [saved readings](LIBRARY.md) for storage, removal and limits.
+
+Book questions are session-only. Existing Save retains the book and its summary, not Q&A; use **Copy answer** to keep an answer elsewhere. Each question stands alone and uses the selected original passages, with a request estimate before Ask. [Question scope, cancellation and limits](QUESTIONS.md).
 
 ## Scope and data handling
 
@@ -55,6 +58,8 @@ Start with [AGENTS.md](../../AGENTS.md) and [STATUS.md](STATUS.md). The source c
 ./test-reader-books-summary.sh
 ./test-reader-books-store.sh
 ./test-reader-books-model.sh
+./test-reader-book-questions.sh
+./test-reader-book-question-model.sh
 ./test-reader-native.sh
 ./test-reader-shutdown.sh
 ./test-reader-inbox.sh
@@ -67,6 +72,7 @@ python3 BrowserExtension/tests/run_dom_tests.py
 ./build.sh
 dist/Catecho.app/Contents/MacOS/LittleRadio --render-reader /tmp/catecho-reader-previews
 dist/Catecho.app/Contents/MacOS/LittleRadio --render-books /tmp/catecho-book-previews
+dist/Catecho.app/Contents/MacOS/LittleRadio --render-questions /tmp/catecho-question-previews
 ```
 
 The shutdown test runs synthetic capture, OCR and Codex subprocesses and checks their cleanup after the parent exits; process inspection needs normal macOS access. The OCR test creates synthetic English/Chinese and blank images and runs local Vision recognition, including the internal helper path. It needs ordinary macOS access when a development sandbox blocks Vision. It never captures the screen. The DOM runner uses a temporary Chrome profile and synthetic page.
