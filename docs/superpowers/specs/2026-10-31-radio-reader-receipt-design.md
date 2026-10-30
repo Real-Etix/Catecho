@@ -2,17 +2,17 @@
 
 Date: 2026-10-31 · Base: `0998a1d` · Branch: `feat/radio-reader-receipt`
 
-Status: proposed design, awaiting user review. The user selected a short attached receipt with an expanded reading view and requested an interactive mockup. This is not approval of the remaining design or its implementation.
+Status: proposed design, awaiting user review. The user selected a short attached receipt with an expanded reading view and requested an interactive mockup. On review, they asked for the paper to look more like a real receipt; the revised mockup below addresses that direction. This is not approval of the remaining design or its implementation.
 
 ## Purpose and visual direction
 
 Bring Catecho's reading tools into its radio design. The radio chooses the source and shows progress; a paper receipt emerges from its bottom with the takeaway; Expand opens one shared reading window for the complete result. Users can get a quick answer without managing separate Reader, Books and Translation windows.
 
-Keep the incumbent cream plastic, sage display, dark ink, speaker grille, mechanical controls and Classic/Flat variants. The receipt is warm white with a subtle cut edge and perforated rules. Use normal, readable body text; reserve monospace for metadata and code. The product is a reading tool, not a simulated cash register.
+Keep the incumbent cream plastic, sage display, dark ink, speaker grille, mechanical controls and Classic/Flat variants. Following the user's request for a more realistic receipt, use a narrow strip of warm thermal paper, subtle grain and edge shading, a shadow at the printer slot, a lightly curled lower edge and an irregular serrated tear. The printed side uses a centered Catecho masthead, compact source metadata, dashed rules and readable thermal-printer-style monospace text. Chinese uses a legible system fallback. The expanded reading view retains its ordinary reading typography. Avoid invented prices, order numbers or decorative QR codes.
 
 The existing radio source and committed synthetic renders are visual authority. The companion mockup is a layout and interaction proposal using generated content, not production code or evidence that native window behavior is implemented.
 
-Review artifacts: [standalone interactive mockup](../../reader/prototypes/radio-reader-receipt.html) and [layout image](../../images/reader-radio-receipt-concept.jpg). The live local browser companion serves this design during review.
+Review artifacts: [standalone interactive mockup](../../reader/prototypes/radio-reader-receipt.html), [layout image](../../images/reader-radio-receipt-concept.jpg) and [receipt detail](../../images/reader-radio-receipt-detail.jpg). The live local browser companion serves this design during review.
 
 ## Alternatives and decision
 
@@ -42,9 +42,9 @@ The source-specific primary action is Read/Summarize, Translate, Choose scope, C
 
 ## Attached receipt
 
-Center a paper slot near the bottom edge of the radio, below the existing hardware controls. The paper is narrower than the shell: approximately 306 points against the current 350-point shell. Keep the existing radio body dimensions; its containing window gains the receipt area.
+Center a paper slot near the bottom edge of the radio, below the existing hardware controls. The paper is narrower than the shell: approximately 286 points against the current 350-point shell. Keep the existing radio body dimensions; its containing window gains the receipt area.
 
-A receipt contains result kind, actual result language, a brief result preview, source/scope or coverage information and Copy / Save / Expand actions as applicable. Result kinds remain distinct:
+A receipt contains a printed masthead, result kind, actual result language, a brief result preview and source/scope or coverage information. Put Copy / Save / Expand in a small, always-accessible action row below the torn paper edge, visually separate from the print. Source references on paper remain clickable. Printed text uses dark ink with strong contrast; texture must not obscure characters. Result kinds remain distinct:
 
 | Workflow | Receipt | Expanded view | Save behavior |
 | --- | --- | --- | --- |
@@ -86,10 +86,10 @@ Errors name the failing source stage and offer existing recovery actions. No cap
 - On a newly ready result, use one brief paper-feed reveal, approximately 300–400 ms. Content does not type out character by character. No sound, forced delay or extra provider request.
 - Reduce Motion presents the result immediately. Reopening Library, expanding/collapsing or revealing an existing receipt does not replay the printing animation.
 - Size the combined radio and paper against `NSScreen.visibleFrame`. Preserve the original edge anchor; clamp the presentation frame without overwriting the stored anchor just because paper appeared.
-- Normal paper height is content-dependent, capped around 280 points. If that does not fit, reduce the preview body while retaining result kind/scope, status and Expand. With under approximately 170 points available, use a compact result strip rather than tiny text. If even the strip cannot fit, keep an Open result control on the display. No controls or paper may extend behind the Dock or menu bar.
+- Normal paper height is content-dependent, capped around 320 points including the printed masthead and footer; reserve about 40 additional points for the external action row. The body preview shows at most about five printed lines. Calculate available paper height after reserving the action row. If the paper does not fit, reduce the preview body while retaining result kind/scope, status and Expand. With under approximately 170 points available for paper, use a compact result strip rather than tiny text. If even the strip and actions cannot fit, keep an Open result control on the display. No controls or paper may extend behind the Dock or menu bar.
 - Tucking hides radio and receipt together, retaining their session state. Settings use the existing flip behavior; temporarily hide attached paper while the back is shown, and restore it without another print animation.
 - Escape dismisses the foremost menu/dialog first, then collapses the expanded reader, then follows existing radio tuck behavior. Cmd-V/A/C, tab order, visible focus and existing Save/Library/selection shortcuts remain appropriate to the focused surface. Controls have VoiceOver labels and status updates are announced without repeatedly reading the entire receipt.
-- Use the existing English/Chinese UI language mechanism for the new shared controls. Keep actual result language separate from UI language. Preserve code whitespace and readable Chinese text; avoid a decorative monospace body font.
+- Use the existing English/Chinese UI language mechanism for the new shared controls. Keep actual result language separate from UI language. Preserve code whitespace and readable Chinese text. Use the thermal monospace treatment only on the short receipt; retain ordinary reading fonts for prose in the expanded view.
 
 ## Implementation boundaries
 

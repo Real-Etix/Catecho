@@ -8,6 +8,8 @@ Design review only. The user wants the reading features aligned with Catecho's r
 
 The proposed [design](../superpowers/specs/2026-10-31-radio-reader-receipt-design.md) covers all existing capture modes, media, books/Q&A, detailed translation and local Library. Its remaining layout and behavior need user review before an implementation plan. No production Swift, extension code, installed app or user data changed.
 
+Latest feedback: “can you make it more like a real receipt”. Revised the mockup with a narrower thermal-paper strip, printed monospace text and centered masthead, subtle grain/edge shading, an irregular tear and Copy/Save/Expand below the paper. Full-result layout and existing backend scope remain unchanged. Overall design approval is still pending.
+
 ## Discovery and preview evidence
 
 - Inspected existing radio/materials/placement and Reader, Book, Library and Translation presentation paths.
@@ -16,6 +18,7 @@ The proposed [design](../superpowers/specs/2026-10-31-radio-reader-receipt-desig
 - Browser inspection covered article/book layouts, book-question routing, Chinese translation, staged language changes, Library search/no-match and saved-book category, Classic/Flat styling and compact paper. No application tests or native window acceptance are claimed for this design-only change.
 - Spec self-review checked scope, explicit actions, typed queues, result/source identity, Save boundaries, screen fit, localization and the existing translation-panel guidance that must change only after approval.
 - The short-receipt choice is approved; the overall written design remains proposed. Preserve these distinct approval states.
+- The thermal-paper revision is `radio-receipt-thermal-v1.html` in the local companion, with the versioned prototype updated to match. Inspected the English article and compact Chinese translation in the browser; the printed area is distinct from its controls.
 
 ## Next action
 

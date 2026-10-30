@@ -9,10 +9,50 @@
 @media(max-width:1000px){.stage{grid-template-columns:380px minmax(0,1fr);gap:15px}.demo-bar{margin:0 25px}.reader-toolbar,.reader-content{padding-left:20px;padding-right:20px}.reader-footer{padding:12px}.book-controls{flex-wrap:wrap}.book-controls .estimate{margin:0}.review-footer{margin:0 25px}.reader-window{height:661px}.review-label{display:none}}
 @media(max-width:800px){header.review{padding:20px}.demo-bar{margin:0 20px}.stage{grid-template-columns:1fr;gap:30px;padding:24px 20px}.reader-column{width:100%;max-width:650px;margin:auto}.reader-window{height:650px}.closed-view{margin:15px auto 0}.review-footer{flex-direction:column;gap:15px}.demo-spacer{display:none}.segments button{padding:5px 9px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+
+/* Physical thermal-paper study: compact printed content, controls off the paper. */
+.receipt-wrap{width:286px;margin-top:-5px;overflow:visible;padding-bottom:0}
+.receipt-paper{filter:drop-shadow(1px 4px 3px #393b2c24) drop-shadow(3px 10px 8px #393b2c20)}
+.receipt{display:block;min-height:0;max-height:none;padding:20px 18px 24px;border-radius:0;color:#33362f;background:linear-gradient(90deg,#e7e4d8 0%,#fcfaf0 2.4%,#faf8ed 48%,#fefcf3 91%,#eae8dc 100%);box-shadow:inset 0 12px 12px -10px #273020aa;clip-path:polygon(0 0, 100% 0, 100% calc(100% - 4px), 98% calc(100% - 1px), 96% calc(100% - 5px), 94% calc(100% - 2px), 92% calc(100% - 6px), 90% calc(100% - 1px), 88% calc(100% - 4px), 86% calc(100% - 2px), 84% calc(100% - 5px), 82% calc(100% - 0px), 80% calc(100% - 4px), 78% calc(100% - 1px), 76% calc(100% - 4px), 74% calc(100% - 1px), 72% calc(100% - 5px), 70% calc(100% - 2px), 68% calc(100% - 6px), 66% calc(100% - 1px), 64% calc(100% - 4px), 62% calc(100% - 2px), 60% calc(100% - 5px), 58% calc(100% - 0px), 56% calc(100% - 4px), 54% calc(100% - 1px), 52% calc(100% - 4px), 50% calc(100% - 1px), 48% calc(100% - 5px), 46% calc(100% - 2px), 44% calc(100% - 6px), 42% calc(100% - 1px), 40% calc(100% - 4px), 38% calc(100% - 2px), 36% calc(100% - 5px), 34% calc(100% - 0px), 32% calc(100% - 4px), 30% calc(100% - 1px), 28% calc(100% - 4px), 26% calc(100% - 1px), 24% calc(100% - 5px), 22% calc(100% - 2px), 20% calc(100% - 6px), 18% calc(100% - 1px), 16% calc(100% - 4px), 14% calc(100% - 2px), 12% calc(100% - 5px), 10% calc(100% - 0px), 8% calc(100% - 4px), 6% calc(100% - 1px), 4% calc(100% - 4px), 2% calc(100% - 1px), 0% calc(100% - 5px))}
+.receipt:before{content:"";position:absolute;inset:0;pointer-events:none;z-index:2;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22160%22%20height%3D%22160%22%3E%3Cfilter%20id%3D%22grain%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%22.8%22%20numOctaves%3D%223%22%20stitchTiles%3D%22stitch%22/%3E%3C/filter%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20opacity%3D%22.35%22%20filter%3D%22url%28%23grain%29%22/%3E%3C/svg%3E");opacity:.11;mix-blend-mode:multiply}
+.receipt:after{content:"";position:absolute;left:0;right:0;bottom:0;height:17px;pointer-events:none;background:linear-gradient(177deg,transparent 0%,#d2cfbd35 35%,#b5b1a042 57%,#fffdf5a8 82%,#dfdccb55 100%);transform:rotate(-.35deg);opacity:.8}
+.receipt-printhead{text-align:center;font:11px/1.35 ui-monospace,SFMono-Regular,Menlo,"PingFang SC",monospace}
+.receipt-printhead b{display:block;font-size:17px;line-height:1.15;letter-spacing:3px;font-weight:600}
+.receipt-printhead span{display:block;margin-top:5px;letter-spacing:.9px}
+.receipt-origin{font:10.5px/1.4 ui-monospace,SFMono-Regular,Menlo,"PingFang SC",monospace;text-transform:uppercase;text-align:center;letter-spacing:.15px;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.receipt-meta{font:11px/1.3 ui-monospace,SFMono-Regular,Menlo,"PingFang SC",monospace;letter-spacing:.3px;border-top:1px dashed #747967;border-bottom:1px dashed #747967;margin-top:10px;padding:7px 0}
+.receipt-meta strong{font-weight:600}
+.receipt-text{font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,"PingFang SC",monospace;letter-spacing:-.2px;margin-top:12px;-webkit-line-clamp:5;color:#33362f;text-shadow:.2px .1px .25px #33362f22}
+.receipt-source{font:10.5px/1.4 ui-monospace,SFMono-Regular,Menlo,"PingFang SC",monospace;margin-top:13px;border-top:1px dashed #8d927f;padding-top:8px;color:#3f4739;text-transform:uppercase}
+.receipt-source button{font:inherit;color:inherit;line-height:1.4;text-decoration:underline;text-underline-offset:3px}
+.receipt-end{text-align:center;font:10px/1.3 ui-monospace,SFMono-Regular,Menlo,"PingFang SC",monospace;letter-spacing:1.1px;margin-top:11px;color:#4b5043}
+.receipt-tools{border:0;margin:11px 0 0;padding:0 3px;gap:7px;display:flex;align-items:center}
+.receipt-tools button{display:flex;align-items:center;gap:5px;border:1px solid #a9b19b;background:#f1f0e6;border-radius:6px;padding:6px 9px;font:12px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#33462e;box-shadow:0 1px 2px #313b2420}
+.receipt-tools button:hover{background:#fffdf5}
+.receipt-tools svg{width:13px;height:13px}
+.receipt-tools .expand{margin-left:auto;background:#354d33;color:#fffdf5;border-color:#354d33;font-weight:500;padding:6px 12px}
+.receipt-tools .expand:hover{background:#476342}
+.receipt-note{margin-top:13px;max-width:300px}
+.small-screen .receipt{min-height:0;max-height:none;padding:15px 17px 18px}
+.small-screen .receipt-printhead{display:flex;justify-content:space-between;align-items:center}
+.small-screen .receipt-printhead b{font-size:12px;letter-spacing:1.5px}
+.small-screen .receipt-printhead span{font-size:9px;letter-spacing:.2px;margin:0}
+.small-screen .receipt-origin{margin-top:6px;font-size:10px}
+.small-screen .receipt-meta{margin-top:7px;padding:5px 0;font-size:10px}
+.small-screen .receipt-text{font-size:13px;line-height:1.5;margin-top:8px;-webkit-line-clamp:2}
+.small-screen .receipt-source{display:block;font-size:10px;line-height:1.3;margin-top:8px;padding-top:6px}
+.small-screen .receipt-end{display:none}
+.small-screen .receipt-tools{padding-top:0}
+.flat .receipt{background:#faf8ed;box-shadow:inset 0 7px 8px -7px #28302355}
+.flat .receipt:after{opacity:.35}
+.flat .receipt-paper{filter:drop-shadow(1px 4px 3px #393b2c20)}
+.flat .receipt-tools button{box-shadow:none}
+@media(prefers-reduced-motion:reduce){.receipt.print{animation:none!important}}
+
 </style>
 </head>
 <body>
-<header class="review"><div><h1>The radio reads. The receipt keeps the idea.</h1><p>Catecho design preview · generated examples · no capture, AI calls or persistent saves</p></div><span class="review-label">Radio + short receipt + expanded reader</span></header>
+<header class="review"><div><h1>A little less screen. A little more paper.</h1><p>Catecho design preview · thermal-paper receipt study · generated examples</p></div><span class="review-label">Updated receipt material & typography</span></header>
 <nav class="demo-bar" aria-label="Preview controls"><span>Try a flow</span><div class="segments" id="scenarios"><button data-scenario="article" aria-pressed="true">Article</button><button data-scenario="video" aria-pressed="false">Video</button><button data-scenario="book" aria-pressed="false">Book</button><button data-scenario="translation" aria-pressed="false">Translate</button><button data-scenario="library" aria-pressed="false">Library</button></div><div class="demo-spacer"></div><label><span>Style</span><select id="style"><option value="classic">Classic</option><option value="flat">Flat</option></select></label><label><span>State</span><select id="state"><option value="ready">Ready</option><option value="loading">Reading</option><option value="error">Error</option><option value="empty">New source</option></select></label><button id="screenSize" aria-pressed="false">Small screen</button></nav>
 <main class="stage">
 <section class="radio-column" aria-label="Radio with attached receipt"><p class="surface-label">ON YOUR DESKTOP · ACTUAL RADIO WIDTH</p><div class="radio-stack"><div class="radio">
@@ -50,7 +90,13 @@ function render(animate=false){const d=current();document.querySelectorAll('[dat
 function renderReceipt(animate){const d=current();$('receiptWrap').style.display=demo.receiptHidden||demo.feed?'none':'block';$('receiptNote').style.visibility=demo.feed?'hidden':'visible';if(demo.state==='empty'){$('receiptWrap').innerHTML='<div class="receipt-placeholder">Your receipt appears here after reading.</div>';return}if(demo.scenario==='library'){$('receiptWrap').innerHTML='<div class="receipt-placeholder">Open a saved reading to see its receipt.<br>No new AI request.</div>';return}
  $('receiptNote').textContent=demo.state!=='ready'?'The previous receipt stays available while the new request runs or needs attention.':demo.small?'Compact preview for limited screen height. Expand keeps the full text readable.':'Short on purpose. Expand for the complete result and original sources.';
  const isQuestion=demo.scenario==='book'&&demo.tab==='ask';const title=isQuestion?'BOOK ANSWER':demo.scenario==='translation'?'TRANSLATION':'TLDR';const text=isQuestion?'Each comparison halves the interval. After k steps, about n / 2ᵏ items remain, so k grows like log₂ n.':textSummary();
- $('receiptWrap').innerHTML='<article class="receipt '+(animate?'print':'')+'"><div class="receipt-meta"><strong>'+(demo.state!=='ready'?'PREVIOUS · ':'')+title+'</strong><span>'+(demo.lang==='zh'?'简体中文':'ENGLISH')+'</span></div><p class="receipt-text">'+text+'</p><p class="receipt-source"><button onclick="showSources()">'+d.cite+'</button><br>'+(demo.scenario==='translation'||isQuestion?'Session only':'Preview · full result in Expand')+'</p><div class="receipt-tools"><button onclick="copyText()">Copy</button>'+(!isQuestion&&demo.scenario!=='translation'?'<button onclick="saveDemo()">'+(demo.saved.has(demo.scenario)?'Saved':'Save')+'</button>':'')+'<button class="expand" onclick="setExpanded(true)">Expand ↗</button></div></article>';
+
+ const origin=demo.sourceOverride||({article:'Chrome · selected excerpt',video:'Video · available captions',book:'Book · Chapter 2',translation:'Preview · selected passage'}[demo.scenario]||d.scope);
+ const copyIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M15 8V4H4v11h4"/></svg>';
+ const saveIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4Z"/></svg>';
+ const expandIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-8 8M10 20H4v-6M4 20l8-8"/></svg>';
+ $('receiptWrap').innerHTML='<div class="receipt-paper"><article class="receipt '+(animate?'print':'')+'"><div class="receipt-printhead"><b>CATECHO</b><span>READING RECEIPT</span></div><div class="receipt-origin">'+origin+'</div><div class="receipt-meta"><strong>'+(demo.state!=='ready'?'PREVIOUS · ':'')+title+'</strong><span>'+(demo.lang==='zh'?'简体中文':'ENGLISH')+'</span></div><p class="receipt-text">'+text+'</p><p class="receipt-source"><button onclick="showSources()">'+d.cite+'</button>'+(demo.scenario==='translation'||isQuestion?'<br>Session only':'')+'</p><div class="receipt-end">— END OF PREVIEW —</div></article></div><div class="receipt-tools" aria-label="Receipt actions"><button onclick="copyText()">'+copyIcon+'Copy</button>'+(!isQuestion&&demo.scenario!=='translation'?'<button onclick="saveDemo()">'+saveIcon+(demo.saved.has(demo.scenario)?'Saved':'Save')+'</button>':'')+'<button class="expand" onclick="setExpanded(true)">'+expandIcon+'Expand</button></div>';
+
 }
 function renderReader(){const d=current();$('windowKind').textContent=demo.scenario==='library'?'Local library':d.kind;let title=d.title,sub=demo.sourceOverride||d.scope;
  if(demo.scenario==='library'){renderLibrary();return}
