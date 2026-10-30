@@ -44,6 +44,8 @@ The source-specific primary action is Read/Summarize, Translate, Choose scope, C
 
 Center a paper slot near the bottom edge of the radio, below the existing hardware controls. The paper is narrower than the shell: approximately 286 points against the current 350-point shell. Keep the existing radio body dimensions; its containing window gains the receipt area.
 
+The sheet must visibly emerge from the opening. Anchor its top inside the slot aperture, not below the radio's outside edge. Draw the lower shell behind the exposed sheet and the slot's front lip above it. No strip of plastic may separate the opening from the paper. Use the same slot geometry for the sheet origin and animation clipping; the moving sheet must never paint over the controls above the opening. Source menus stay above the printer layers.
+
 A receipt contains a printed masthead, result kind, actual result language, a brief result preview and source/scope or coverage information. Put Copy / Save / Expand in a small, always-accessible action row below the torn paper edge, visually separate from the print. Source references on paper remain clickable. Printed text uses dark ink with strong contrast; texture must not obscure characters. Result kinds remain distinct:
 
 | Workflow | Receipt | Expanded view | Save behavior |
@@ -83,7 +85,7 @@ Errors name the failing source stage and offer existing recovery actions. No cap
 
 ## Motion, placement and input
 
-- On a newly ready result, use one brief paper-feed reveal, approximately 300–400 ms. Content does not type out character by character. No sound, forced delay or extra provider request.
+- On a newly ready result, use one brief paper-feed reveal, approximately 300–450 ms. The sheet moves down from inside the slot through a clip at the aperture; only the exposed portion is visible. Content does not type out character by character. No sound, forced delay or extra provider request.
 - Reduce Motion presents the result immediately. Reopening Library, expanding/collapsing or revealing an existing receipt does not replay the printing animation.
 - Size the combined radio and paper against `NSScreen.visibleFrame`. Preserve the original edge anchor; clamp the presentation frame without overwriting the stored anchor just because paper appeared.
 - Normal paper height is content-dependent, capped around 320 points including the printed masthead and footer; reserve about 40 additional points for the external action row. The body preview shows at most about five printed lines. Calculate available paper height after reserving the action row. If the paper does not fit, reduce the preview body while retaining result kind/scope, status and Expand. With under approximately 170 points available for paper, use a compact result strip rather than tiny text. If even the strip and actions cannot fit, keep an Open result control on the display. No controls or paper may extend behind the Dock or menu bar.
@@ -114,6 +116,7 @@ Use generated fixtures and isolated preferences/stores. Before implementation cl
 - Save/Copy remain consistent with current contracts; Q&A/translation do not gain implicit persistence.
 - Cancel/Retry, waiting queues, busy admission, retired cleanup and Quit still satisfy their existing regression suites.
 - Frame calculations cover left/right anchors, multiple screens, small visible heights and display changes. All actions remain accessible at compact dimensions.
+- Static and mid-feed renders show paper continuously attached to the slot, under its front lip and over the lower shell. The clip prevents the moving sheet from covering upper controls; source menus remain above it.
 - Native synthetic previews cover Classic/Flat, English/Chinese, long titles/text/code, idle/loading/error/partial/result, books, Q&A, translation and Library. Verify visual output and keyboard/VoiceOver semantics, not only builds.
 
 Deliver a reviewed native build after approval and implementation. Activating it must respect the user's current session; the running 0.13 build is not changed during design review.

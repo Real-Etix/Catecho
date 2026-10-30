@@ -8,7 +8,7 @@ Design review only. The user wants the reading features aligned with Catecho's r
 
 The proposed [design](../superpowers/specs/2026-10-31-radio-reader-receipt-design.md) covers all existing capture modes, media, books/Q&A, detailed translation and local Library. Its remaining layout and behavior need user review before an implementation plan. No production Swift, extension code, installed app or user data changed.
 
-Latest feedback: “can you make it more like a real receipt”. Revised the mockup with a narrower thermal-paper strip, printed monospace text and centered masthead, subtle grain/edge shading, an irregular tear and Copy/Save/Expand below the paper. Full-result layout and existing backend scope remain unchanged. Overall design approval is still pending.
+The first review requested a more realistic receipt. Revised the mockup with a narrower thermal-paper strip, printed monospace text and centered masthead, subtle grain/edge shading, an irregular tear and Copy/Save/Expand below the paper. The next review identified that the paper appeared below the radio instead of emerging from its hole. Corrected the sheet origin, shell/slot stacking and animation clip. Full-result layout and existing backend scope remain unchanged. Overall design approval is still pending.
 
 ## Discovery and preview evidence
 
@@ -19,6 +19,7 @@ Latest feedback: “can you make it more like a real receipt”. Revised the moc
 - Spec self-review checked scope, explicit actions, typed queues, result/source identity, Save boundaries, screen fit, localization and the existing translation-panel guidance that must change only after approval.
 - The short-receipt choice is approved; the overall written design remains proposed. Preserve these distinct approval states.
 - The thermal-paper revision is `radio-receipt-thermal-v1.html` in the local companion, with the versioned prototype updated to match. Inspected the English article and compact Chinese translation in the browser; the printed area is distinct from its controls.
+- Current companion revision: `radio-receipt-slot-v1.html`. Before correction, the sheet started below the opening and the casing covered a 7-pixel band below it; both browser attachment checks failed. After correction, the sheet starts at the aperture, remains visible immediately below its lip, and is clipped at the aperture during the feed animation. Layer ordering and source-menu visibility pass. Added a preview-only Replay paper feed control; it makes no AI request.
 
 ## Next action
 
