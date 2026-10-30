@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Read with Catecho",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Read an explicitly chosen page or translate and explain selected text with your local Catecho reader.",
   "permissions": [
     "activeTab",

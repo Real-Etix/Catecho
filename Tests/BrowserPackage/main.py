@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory() as tmp:
     manifest = json.loads((output / 'manifest.json').read_text())
     assert (output / manifest['background']['service_worker']).is_file()
     assert (output / manifest['action']['default_popup']).is_file()
-    assert manifest['version'] == '0.2.0'
+    assert manifest['version'] == '0.3.0'
     assert set(manifest['optional_host_permissions']) == {'https://www.youtube.com/*', 'https://www.bilibili.com/*', 'https://api.bilibili.com/*', 'https://*.hdslb.com/*'}
     assert set(manifest['permissions']) == {'activeTab', 'scripting', 'contextMenus', 'nativeMessaging'}
     assert 'externally_connectable' not in manifest
