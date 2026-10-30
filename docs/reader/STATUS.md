@@ -1,10 +1,10 @@
 # Context reader status
 
-Initial-stage base: `f1082af` · Initial branch: `feat/context-reader` · Started: 2026-10-26 · Updated: 2026-10-30 (Asia/Shanghai).
+Initial-stage base: `f1082af` · Initial branch: `feat/context-reader` · Started: 2026-10-26 · Updated: 2026-10-31 (Asia/Shanghai).
 
 ## Resume here
 
-The user reports PDF and EPUB books working and requests continuation. The original ordered sequence—text/browser capture, video/audio, local Save/Library, then native books—is complete. Book acceptance and delivery are in [BOOKS-STATUS.md](BOOKS-STATUS.md). The user approved the next increment, cited book questions, on 2026-10-30. Continue from [question-stage status](QUESTIONS-STATUS.md) and its approved design/task plan.
+The user reports PDF and EPUB books working and requests continuation. The original ordered sequence—text/browser capture, video/audio, local Save/Library, then native books—is complete. Book acceptance and delivery are in [BOOKS-STATUS.md](BOOKS-STATUS.md). The user approved the next increment, cited book questions, on 2026-10-30. Its implementation and whole-stage review are now complete; the 0.12.0/build29 preview is ready for user testing. See [question-stage status](QUESTIONS-STATUS.md) for artifacts, evidence and remaining scope.
 
 The completed local library is recorded in [LIBRARY-STATUS.md](LIBRARY-STATUS.md); optional Karakeep connection remains deferred. Completed media and Chrome corrections through `af08d69` remain recorded in [MEDIA-STATUS.md](MEDIA-STATUS.md). Keep the working Books preview available while preparing the next stage.
 
