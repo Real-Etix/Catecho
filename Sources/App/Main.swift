@@ -5,6 +5,20 @@ import UserNotifications
 @main
 struct LittleRadioApp {
     @MainActor static func main() {
+        if let index = CommandLine.arguments.firstIndex(of: "--render-receipts"), CommandLine.arguments.count > index + 1 {
+            let app = NSApplication.shared
+            app.setActivationPolicy(.prohibited)
+            let directory = URL(fileURLWithPath: CommandLine.arguments[index + 1])
+            Task { @MainActor in
+                do { try await RadioReceiptPreview.render(to: directory) { view, url, size in renderNative(view, to: url, size: size) } }
+                catch { print("Synthetic receipt render failed: \(error)"); exit(1) }
+                app.stop(nil)
+                if let event = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0) { app.postEvent(event, atStart: true) }
+            }
+            app.run()
+            return
+        }
+        if RadioReceiptPreview.isFixtureProcess { RadioReceiptPreview.run(); return }
         if let index = CommandLine.arguments.firstIndex(of: "--render-translations"), CommandLine.arguments.count > index + 1 {
             let directory = URL(fileURLWithPath: CommandLine.arguments[index + 1])
             Task { @MainActor in

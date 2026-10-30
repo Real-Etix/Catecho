@@ -14,7 +14,7 @@ import Combine
     private var generation = UUID()
     private var loading = false, mutating = false
     private var feedbackRevision: UUID?
-    private var saveFeedback: String?
+    @Published private(set) var saveFeedback: String?
     init(store: any ReaderBookStoring) { self.store = store }
     func feedback(for book: ReaderBookModel) -> String? { feedbackRevision == book.revision ? saveFeedback : nil }
     func show() { guard !searches.isShuttingDown else { return }; isPresented = true; search() }

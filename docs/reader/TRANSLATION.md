@@ -1,10 +1,10 @@
 # Translate and understand selected text
 
-This guide applies to Catecho's detailed-translation build. [Stage status](TRANSLATION-STATUS.md) distinguishes implemented features, automated checks and actual menu setup.
+Detailed translation is part of the shared Reader in 0.14. [Receipt-stage status](RECEIPT-STATUS.md) records the current integrated build; [translation-stage status](TRANSLATION-STATUS.md) retains the earlier menu setup and acceptance evidence.
 
 ## Chrome articles
 
-Select a word, sentence or short passage, then right-click and choose **Translate & Explain with Catecho**. Chrome may group it under **Read with Catecho** and display the label without the ampersand as **Translate Explain with Catecho**. Catecho opens a separate translation panel; your current summary or book stays in the Reader.
+Select a word, sentence or short passage, then right-click and choose **Translate & Explain with Catecho**. Chrome may group it under **Read with Catecho** and display the label without the ampersand as **Translate Explain with Catecho**. Catecho opens Translation in the shared expanded Reader; summary, book selection and question drafts remain in the same workspace. The radio receipt continues to describe the actual completed result until the translation is ready.
 
 The updated Chrome companion and its native host must both be installed for this command. Use the browser-only package, then follow [the companion setup](../../BrowserExtension/README.md). Reload the extension after an update. If you change its folder/extension ID or the Catecho app path, register the matching native host again.
 
@@ -20,7 +20,7 @@ Services only passes the selected text to Catecho. Your existing Codex backend c
 
 ## Read the result
 
-The panel shows a full translation first, then the meaning of the passage and useful explanations of terms, idioms and sentence structure. Ambiguity is stated when the excerpt lacks enough context. Any generated examples are labelled separately from the source. Scroll to the original blocks to compare wording, code and formulas.
+The expanded Reader shows a full translation first, then the meaning of the passage and useful explanations of terms, idioms and sentence structure. Ambiguity is stated when the excerpt lacks enough context. Any generated examples are labelled separately from the source. Scroll to the original blocks to compare wording, code and formulas.
 
 The default target is **简体中文**. You can choose **English** or **繁體中文**, then press **Translate**. Changing the language alone does not make another request. Existing results retain the language used to generate them.
 
@@ -30,7 +30,7 @@ The default target is **简体中文**. You can choose **English** or **繁體�
 
 Each selected excerpt uses one Codex request. Selections are limited to 12,000 UTF-8 bytes, so a Chinese character often takes more than one byte. Oversized selections are rejected with a smaller-passage suggestion rather than shortened silently. No background reading starts from hovering or selecting text alone.
 
-If another Catecho reading job is active or finishing cancellation cleanup, translation waits visibly. **Cancel** stops the active translation. **Clear waiting** removes requests that have not started. Closing the panel hides it; use Cancel to stop work. **Retry** is explicit. Quit waits for owned processing to clean up.
+If another Catecho reading job is active or finishing cancellation cleanup, translation waits visibly. **Cancel** stops the active translation. **Clear waiting** removes requests that have not started. Closing the expanded Reader hides it; use Cancel to stop work. **Retry** is explicit. Quit waits for owned processing to clean up.
 
 Only the selected or explicitly copied text is used as context. Nearby paragraphs, unseen pages and the whole article/book are not added. The output is an AI interpretation; source references identify the supplied text but do not prove that every translation or explanation is correct.
 

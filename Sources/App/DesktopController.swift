@@ -9,6 +9,7 @@ final class RadioPanel: NSPanel {
 
 @MainActor
 final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private let receiptPreview: RadioReceiptPreview.Session?
     private let model: RadioModel
     private var panel: RadioPanel!
     private var reader: ReaderController?
@@ -34,7 +35,15 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let placementDefaults: UserDefaults
     private var smokeTesting: Bool { CommandLine.arguments.contains("--smoke-test") }
 
+    init(receiptPreview: RadioReceiptPreview.Session) {
+        precondition(!receiptPreview.controller.integrationEnabled)
+        self.receiptPreview = receiptPreview
+        model = receiptPreview.model
+        placementDefaults = receiptPreview.preferences
+        super.init()
+    }
     override init() {
+        receiptPreview = nil
         // Native interaction testing must never change the installed radio's data.
         if CommandLine.arguments.contains("--codex-preview") || CommandLine.arguments.contains("--codex-live-preview") {
             let preferences = UserDefaults(suiteName: "Catecho.CodexPreview")!
@@ -57,9 +66,9 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory)
+        NSApp.setActivationPolicy(receiptPreview == nil ? .accessory : .regular)
         panel = RadioPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.title = "Catecho"
+        panel.title = receiptPreview == nil ? "Catecho" : "Catecho Receipt · Synthetic Preview"
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = false
@@ -93,7 +102,7 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.reader?.localize = self.model.language.readerText
         }
         model.onSurfaceChange = { [weak self] in self?.position() }
-        if !smokeTesting && !CommandLine.arguments.contains(where: { $0.hasSuffix("-preview") }) {
+        if receiptPreview == nil && !smokeTesting && !CommandLine.arguments.contains(where: { $0.hasSuffix("-preview") }) {
             let notifications = ResetNotifications()
             resetNotifications = notifications
             notifications.status = { [weak self] in self?.model.resetNotificationStatus = $0 }
@@ -115,24 +124,28 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if !self.showsCodexPreview { self.resetBot() }
                 self.position()
             }
-        if !smokeTesting && !CommandLine.arguments.contains(where: { $0.hasSuffix("-preview") }) {
-            let controller = ReaderController()
+        if receiptPreview != nil || (!smokeTesting && !CommandLine.arguments.contains(where: { $0.hasSuffix("-preview") })) {
+            let controller = receiptPreview?.controller ?? ReaderController()
             reader = controller
             readerRadio = ReaderRadioActions(controller: controller)
             controller.localize = model.language.readerText
             controller.requestReveal = { [weak self] in self?.reveal() }
             controller.radioFrame = { [weak self] in self?.panel?.frame }
             readerObservation = controller.presentation.objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.position() }
-            let service = ReaderTranslationService { [weak self] selection in
-                guard let reader = self?.reader else { throw ReaderError("Catecho is not ready. Try again shortly.") }
-                try reader.submitTranslation(selection)
+            if receiptPreview == nil {
+                let service = ReaderTranslationService { [weak self] selection in
+                    guard let reader = self?.reader else { throw ReaderError("Catecho is not ready. Try again shortly.") }
+                    try reader.submitTranslation(selection)
+                }
+                translationService = service
+                NSApp.servicesProvider = service
             }
-            translationService = service
-            NSApp.servicesProvider = service
             model.onReader = { [weak self] in self?.reader?.show() }
         }
         createMenu()
-        if model.setupOpen && !smokeTesting {
+        if receiptPreview != nil {
+            reveal()
+        } else if model.setupOpen && !smokeTesting {
             reveal()
             NSApp.activate(ignoringOtherApps: true)
         } else {
@@ -140,8 +153,10 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if CommandLine.arguments.contains("--show") { reveal() }
             if !smokeTesting { model.prepareEdition() }
         }
-        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            Task { @MainActor in self?.handleOutsideClick() }
+        if receiptPreview == nil {
+            clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+                Task { @MainActor in self?.handleOutsideClick() }
+            }
         }
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
             if event.keyCode == 53 {
@@ -161,11 +176,13 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(menuEndedTracking), name: NSMenu.didEndTrackingNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(panelBecameKey), name: NSWindow.didBecomeKeyNotification, object: panel)
-        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil)
-        timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.model.periodicRefresh() }
+        if receiptPreview == nil {
+            NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil)
+            timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.model.periodicRefresh() }
+            }
+            timer?.tolerance = 5
         }
-        timer?.tolerance = 5
         if CommandLine.arguments.contains("--smoke-test") { runWindowSmokeTest() }
     }
 
@@ -200,7 +217,7 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(withTitle: "Read Clipboard", action: #selector(readClipboard), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Read Screen Area…", action: #selector(readScreen), keyEquivalent: "").target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: model.t("Quit Catecho"), action: #selector(quit), keyEquivalent: "q").target = self
+        menu.addItem(withTitle: receiptPreview == nil ? model.t("Quit Catecho") : "Quit receipt preview", action: #selector(quit), keyEquivalent: "q").target = self
         statusItem.menu = menu
     }
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -305,7 +322,7 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         position()
         panel.makeKeyAndOrderFront(nil)
-        if !smokeTesting { model.refreshIfNeeded() }
+        if !smokeTesting && receiptPreview == nil { model.refreshIfNeeded() }
     }
     func tuck() {
         guard panel != nil else { return }
@@ -392,6 +409,7 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     func applicationWillTerminate(_ notification: Notification) {
         reader?.stop()
+        receiptPreview?.cleanup()
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         if let localMonitor { NSEvent.removeMonitor(localMonitor) }
         timer?.invalidate()

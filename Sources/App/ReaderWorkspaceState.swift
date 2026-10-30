@@ -9,7 +9,7 @@ import Combine
     func recordSave(of snapshot: ReaderReceiptSnapshot) { savingSnapshotID = snapshot.id }
     func saveFeedback(for snapshot: ReaderReceiptSnapshot) -> String? {
         guard savingSnapshotID == snapshot.id else { return nil }
-        return snapshot.kind == .bookSummary ? (books.error ?? books.status) : (library.error ?? library.status)
+        return snapshot.kind == .bookSummary ? books.saveFeedback : library.saveFeedback
     }
     @Published var firstPage = "1"
     @Published var lastPage = "1"

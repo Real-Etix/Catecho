@@ -1,6 +1,6 @@
 # Ask about a book
 
-Book questions use the PDF/EPUB text already open in Catecho. Start from **Context Reader → Book…**, or open a saved book through **Library → Books**. You can ask before generating a TLDR.
+Book questions use the PDF/EPUB text already open in Catecho. Start from **Reader → Source → PDF / EPUB book…**, or open a saved book through **Library → Books**. You can ask before generating a TLDR.
 
 ## Ask
 
@@ -28,10 +28,10 @@ Questions allow at most 2,000 UTF-8 bytes. Each request's source/question data i
 
 **Retry question** can reuse compatible completed work during the same book session. Editing the question, changing scope/language, importing a book or reopening a saved book invalidates that retry state. Reopening a book never starts inference.
 
-Q&A is kept only for the current book session. Use **Copy answer** to keep it elsewhere. **Save** in the Summary pane still saves the book's extracted text and TLDR; it does not save questions or answers. Switching Summary/Ask preserves the current TLDR. Persistent conversations, cross-book questions and Q&A saving are outside this increment.
+Q&A is kept only for the current book session. Use **Copy answer** to keep it elsewhere. **Save** in the Summary pane still saves the book's extracted text and TLDR; it does not save questions or answers. Switching Summary/Ask, visiting Library or closing the expanded Reader preserves the current TLDR and question draft without cancelling work. The radio prints a short answer receipt; Expand opens the full answer. Persistent conversations, cross-book questions and Q&A saving are outside this increment.
 
 ## Development and acceptance
 
-[Stage status](QUESTIONS-STATUS.md) records the current implementation, review and test evidence. The question preview is packaged separately from the working Books preview. No additional server, provider account, browser permissions or extraction dependency is required.
+[Question-stage status](QUESTIONS-STATUS.md) records the earlier implementation, review and test evidence. Questions now share the integrated Reader in `dist/receipt-preview/Catecho.app`; [receipt-stage status](RECEIPT-STATUS.md) records current integration acceptance. No additional server, provider account, browser permissions or extraction dependency is required.
 
 Synthetic acceptance uses `--reader-questions-preview` and `--render-questions <directory>` with generated algorithm examples, fake providers and in-memory stores. It must not use personal books, the normal Library, browser inbox or a live account. Agent test evidence is separate from user-operated testing.

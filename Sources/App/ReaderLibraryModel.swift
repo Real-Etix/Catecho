@@ -8,6 +8,7 @@ import Combine
     @Published private(set) var isBusy = false
     @Published private(set) var error: String?
     @Published private(set) var status: String?
+    @Published private(set) var saveFeedback: String?
     @Published private(set) var isPresented = false
     private let store: any ReaderLibraryStoring
     private let searches = ReaderOwnedWork()
@@ -20,7 +21,7 @@ import Combine
     init(store: any ReaderLibraryStoring) { self.store = store }
     // Library feedback is global; reader success belongs only to the saved revision.
     func status(for reader: ReaderModel) -> String? {
-        savedReaderRevision == reader.revision ? status : nil
+        savedReaderRevision == reader.revision ? saveFeedback : nil
     }
     func show() {
         guard !searches.isShuttingDown else { return }
@@ -57,17 +58,17 @@ import Combine
     func save(capture: ReaderCapture, summary: ReaderSummary, language: String, revision: UUID? = nil) {
         guard !mutations.isShuttingDown, !mutating else { return }
         let store = store
-        mutating = true; error = nil; savedReaderRevision = nil; status = nil; updateBusy()
+        mutating = true; error = nil; savedReaderRevision = nil; status = nil; saveFeedback = nil; updateBusy()
         mutations.start { [weak self] in
             do {
                 _ = try await store.save(capture: capture, summary: summary, language: language)
                 guard let self, !Task.isCancelled else { return }
-                self.savedReaderRevision = revision; self.status = "Saved to Library."
+                self.savedReaderRevision = revision; self.status = "Saved to Library."; self.saveFeedback = self.status
                 self.mutating = false; self.updateBusy()
                 if self.isPresented { self.search() }
             } catch {
                 guard let self, !Task.isCancelled else { return }
-                self.error = Self.message(error); self.mutating = false; self.updateBusy()
+                self.error = Self.message(error); self.saveFeedback = self.error; self.mutating = false; self.updateBusy()
             }
         }
     }
@@ -75,7 +76,7 @@ import Combine
     func remove(_ item: ReaderLibraryItem) {
         guard !mutations.isShuttingDown, !mutating else { return }
         let store = store
-        mutating = true; error = nil; savedReaderRevision = nil; status = nil; updateBusy()
+        mutating = true; error = nil; savedReaderRevision = nil; status = nil; saveFeedback = nil; updateBusy()
         mutations.start { [weak self] in
             do {
                 try await store.remove(id: item.id)
@@ -147,7 +148,7 @@ extension ReaderLibraryModel {
         if state == "library-results" { model.items = fixtures; model.unreadableCount = 1 }
         if state == "library-no-results" { model.query = "unmatched phrase" }
         if state == "library-error" { model.error = "The library could not be opened. Try again." }
-        if state == "saved-reader" { model.savedReaderRevision = reader.revision; model.status = "Saved to Library." }
+        if state == "saved-reader" { model.savedReaderRevision = reader.revision; model.status = "Saved to Library."; model.saveFeedback = model.status }
         return model
     }
 }

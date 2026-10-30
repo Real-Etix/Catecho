@@ -2,14 +2,16 @@
 
 Context Reader adds explicit reading actions to Catecho's native Mac interface. It summarizes captured text through the installed Codex CLI and keeps numbered source passages beside the result.
 
+The 0.14 integration adds a short receipt to the radio and a shared resizable Reader. See [using the receipt](RECEIPT.md) and [receipt-stage verification](RECEIPT-STATUS.md). The earlier standalone screenshot below documents the captured-text/source format.
+
 ![Synthetic Context Reader result](../images/reader-result.png)
 
 ## Try this build
 
 1. Run `./build.sh` from the repository root. The output is `dist/Catecho.app`.
 2. Quit any already-running Catecho copy, then open this build. It uses Catecho's existing bundle identity and preferences. Development does not replace the app in Applications.
-3. Open **Context Reader…** from Catecho's menu-bar menu, or use the reader button beside the radio's settings control.
-4. Copy a short passage and choose **Clipboard**. This is the easiest first check because it needs no Accessibility or screen-capture permission.
+3. Switch the radio from **Feed** to **Reader**, or open **Context Reader…** from the menu-bar menu. Readings, books, translation and Library share one expanded window.
+4. Copy a short passage and choose **Source → Clipboard summary**. This is the easiest first check because it needs no Accessibility or screen-capture permission.
 
 The Codex CLI must already be installed and signed in. The app checks `~/.local/bin/codex`, `/opt/homebrew/bin/codex`, `/usr/local/bin/codex` and the standard Codex application resource path. Run `codex login` in Terminal if the CLI needs sign-in, then reopen Catecho. This adapter uses saved CLI authentication; it does not import user model/provider configuration or API-key environment mode. CLI flags are verified against version 0.153.0; an older incompatible CLI reports an error.
 

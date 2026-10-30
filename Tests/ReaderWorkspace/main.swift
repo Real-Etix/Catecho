@@ -11,8 +11,21 @@ actor WorkspaceProvider: ReaderSummarizing {
     func started() -> Bool { pending != nil }
     func finish() { pending?.resume(returning: .init(tldr: "Completed B", points: [.init(text: "Point", sourceIDs: [1])])); pending = nil }
 }
+actor FeedbackReadingStore: ReaderLibraryStoring {
+    let memory = ReaderMemoryLibraryStore()
+    func save(capture: ReaderCapture, summary: ReaderSummary, language: String) async throws -> ReaderLibraryItem { try await memory.save(capture: capture, summary: summary, language: language) }
+    func list(query: String) async throws -> ReaderLibraryListing { if query == "fail" { throw ReaderError("Synthetic search failure") }; return try await memory.list(query: query) }
+    func remove(id: String) async throws { throw ReaderError("Synthetic remove failure") }
+}
+actor FeedbackBookStore: ReaderBookStoring {
+    let memory = ReaderMemoryBookStore()
+    func save(document: ReaderBookDocument, result: ReaderBookResult) async throws -> ReaderBookLibraryItem { try await memory.save(document: document, result: result) }
+    func list(query: String) async throws -> ReaderBookLibraryListing { if query == "fail" { throw ReaderError("Synthetic book search failure") }; return try await memory.list(query: query) }
+    func remove(id: String) async throws { throw ReaderError("Synthetic book remove failure") }
+}
 @main struct WorkspaceTests {
     @MainActor static func main() async throws {
+        try await saveFeedbackIsolation()
         let provider = WorkspaceProvider()
         let store = ReaderMemoryLibraryStore(), controller = ReaderController(provider: provider, integrationEnabled: false, libraryStore: store)
         let workspace = controller.workspace
@@ -95,6 +108,34 @@ actor WorkspaceProvider: ReaderSummarizing {
         await busyBook.shutdown()
         await controller.shutdown(); await book.shutdown(); await reader.shutdown(); await translations.shutdown()
         print("PASS retained book scope/question/page drafts and screen-constrained expanded placement")
+    }
+    @MainActor static func saveFeedbackIsolation() async throws {
+        let readings = FeedbackReadingStore(), books = FeedbackBookStore()
+        let controller = ReaderController(provider: nil, integrationEnabled: false, libraryStore: readings, bookStore: books)
+        let reader = ReaderModel.preview("media-result")
+        let item = try ReaderLibraryItem(capture: reader.document!.capture, summary: reader.summary!, language: "en")
+        precondition(controller.openSavedReading(item))
+        let snapshot = controller.presentation.receipt!
+        controller.saveReceipt(); await until { !controller.library.isBusy }
+        precondition(controller.workspace.saveFeedback(for: snapshot) == "Saved to Library.")
+        controller.library.query = "fail"; controller.library.search(); await until { !controller.library.isBusy }
+        precondition(controller.library.error == "Synthetic search failure")
+        precondition(controller.workspace.saveFeedback(for: snapshot) == "Saved to Library.", "A Library search failure must not masquerade as snapshot Save feedback")
+        controller.library.remove(item); await until { !controller.library.isBusy }
+        precondition(controller.workspace.saveFeedback(for: snapshot) != "Synthetic remove failure", "A Library removal failure must not masquerade as snapshot Save feedback")
+        let book = ReaderBookPreview.model("result")
+        let savedBook = try ReaderBookLibraryItem(document: book.document!, result: book.result!)
+        precondition(controller.openSavedBook(savedBook))
+        let bookSnapshot = controller.presentation.receipt!
+        controller.saveReceipt(); await until { !controller.books.isBusy }
+        precondition(controller.workspace.saveFeedback(for: bookSnapshot) == "Saved to Books.")
+        controller.books.query = "fail"; controller.books.search(); await until { !controller.books.isBusy }
+        precondition(controller.books.error == "Synthetic book search failure")
+        precondition(controller.workspace.saveFeedback(for: bookSnapshot) == "Saved to Books.", "A Books search failure must not masquerade as snapshot Save feedback")
+        controller.books.remove(savedBook); await until { !controller.books.isBusy }
+        precondition(controller.workspace.saveFeedback(for: bookSnapshot) != "Synthetic book remove failure", "A Books removal failure must not masquerade as snapshot Save feedback")
+        await controller.shutdown(); await reader.shutdown(); await book.shutdown()
+        print("PASS snapshot Save feedback is isolated from Library search and removal failures in both categories")
     }
     @MainActor static func settle() async { for _ in 0..<8 { await Task.yield() }; try? await Task.sleep(for: .milliseconds(15)) }
     @MainActor static func until(_ condition: () async -> Bool) async { for _ in 0..<500 { if await condition() { return }; try? await Task.sleep(for: .milliseconds(10)) }; fatalError("Synthetic operation did not settle") }
