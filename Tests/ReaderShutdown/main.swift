@@ -84,6 +84,14 @@ import AppKit
         for _ in 0..<1000 { if !questionAI.book.questions.hasPendingWork { break }; try await Task.sleep(for: .milliseconds(2)) }
         questionAI.askBookSelection()
         await wait(root.appendingPathComponent("question-2"))
+        let translationAI = ReaderController(provider: provider, integrationEnabled: false,
+            translationProvider: ReaderTranslationCodex(executableURL: root.appendingPathComponent("fake-translation")))
+        let selected = ReaderTranslationSelection(kind: .selection, title: "Synthetic", text: "Synthetic source only.", sourceURL: nil)
+        try translationAI.submitTranslation(selected)
+        await wait(root.appendingPathComponent("translation-1"))
+        translationAI.cancelTranslation()
+        try translationAI.submitTranslation(selected)
+        await wait(root.appendingPathComponent("translation-2"))
         let started = Date()
         await controller.shutdown()
         await ocr.shutdown()
@@ -91,6 +99,9 @@ import AppKit
         await extraction.shutdown()
         await bookAI.shutdown()
         await questionAI.shutdown()
+        await translationAI.shutdown()
+        do { try translationAI.submitTranslation(selected); preconditionFailure("Translation shutdown admitted input") } catch {}
+        precondition(!translationAI.translation.hasPendingWork && translationAI.translation.pendingCount == 0)
         await controller.shutdown() // Idempotent.
         controller.model.accept(capture)
         controller.readScreen()
@@ -100,7 +111,7 @@ import AppKit
         precondition(!FileManager.default.fileExists(atPath: root.appendingPathComponent("capture-3").path))
         let finished = try FileManager.default.contentsOfDirectory(atPath: root.path).filter { $0.hasPrefix("capture-finished-") }
         precondition(finished.count == 2, "Shutdown must drain replaced capture continuations, not only the current generation")
-        print("PASS production shutdown contract, retired capture/book extraction/provider/question work, admission closed")
+        print("PASS production shutdown contract, retired capture/book extraction/provider/question/translation work, admission closed")
         #endif
         // Parent exits now; external verifier checks owned launchers, descendants and private files.
     }

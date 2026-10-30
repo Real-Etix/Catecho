@@ -21,6 +21,13 @@ cat > "$RADIO_APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
+    <key>NSServices</key>
+    <array><dict>
+        <key>NSMenuItem</key><dict><key>default</key><string>Translate &amp; Explain with Catecho</string></dict>
+        <key>NSMessage</key><string>translateSelection</string>
+        <key>NSPortName</key><string>Catecho</string>
+        <key>NSSendTypes</key><array><string>public.utf8-plain-text</string></array>
+    </dict></array>
 <key>CFBundleExecutable</key><string>LittleRadio</string>
 <key>CFBundleIdentifier</key><string>local.littleradio.desktop</string>
 <key>CFBundleName</key><string>Catecho</string>

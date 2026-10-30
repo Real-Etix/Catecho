@@ -5,6 +5,20 @@ import UserNotifications
 @main
 struct LittleRadioApp {
     @MainActor static func main() {
+        if let index = CommandLine.arguments.firstIndex(of: "--render-translations"), CommandLine.arguments.count > index + 1 {
+            let directory = URL(fileURLWithPath: CommandLine.arguments[index + 1])
+            Task { @MainActor in
+                await ReaderTranslationPreview.render(to: directory) { view, url in
+                    renderNative(view, to: url, size: CGSize(width: 470, height: 650))
+                }
+                NSApp.stop(nil)
+                let event = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0)
+                if let event { NSApp.postEvent(event, atStart: true) }
+            }
+            NSApplication.shared.run()
+            return
+        }
+        if CommandLine.arguments.contains("--reader-translation-preview") { ReaderTranslationPreview.run(); return }
         if ReaderBookExtraction.runHelperIfRequested() { return }
         if ReaderTextRecognition.runHelperIfRequested() { return }
         let app = NSApplication.shared

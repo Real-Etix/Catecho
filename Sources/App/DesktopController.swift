@@ -12,6 +12,7 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let model: RadioModel
     private var panel: RadioPanel!
     private var reader: ReaderController?
+    private var translationService: ReaderTranslationService?
     private var statusItem: NSStatusItem!
     private var clickMonitor: Any?
     private var localMonitor: Any?
@@ -99,6 +100,12 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         if !smokeTesting && !CommandLine.arguments.contains(where: { $0.hasSuffix("-preview") }) {
             reader = ReaderController()
+            let service = ReaderTranslationService { [weak self] selection in
+                guard let reader = self?.reader else { throw ReaderError("Catecho is not ready. Try again shortly.") }
+                try reader.submitTranslation(selection)
+            }
+            translationService = service
+            NSApp.servicesProvider = service
             model.onReader = { [weak self] in self?.reader?.show() }
         }
         createMenu()
@@ -115,6 +122,7 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
             if event.keyCode == 53 {
+                if self?.reader?.isTranslationKey == true { self?.reader?.hideTranslation(); return nil }
                 if self?.reader?.isKey == true { self?.reader?.hide(); return nil }
                 if self?.model.codex.isChatPickerPresented == true { return event }
                 if self?.model.setupOpen == true { return event }
@@ -159,6 +167,8 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setup.target = self; setup.tag = 77
         menu.delegate = self
         menu.addItem(.separator())
+        menu.addItem(withTitle: "Translate Clipboard…", action: #selector(translateClipboard), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Detailed Translation…", action: #selector(openTranslation), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Context Reader…", action: #selector(openReader), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Read Selection · ⌘⌥R", action: #selector(readSelection), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Read Clipboard", action: #selector(readClipboard), keyEquivalent: "").target = self
@@ -170,6 +180,8 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.item(withTag: 77)?.isEnabled = !model.settingsOpen && !model.setupOpen
     }
+    @objc private func translateClipboard() { reader?.translateClipboard() }
+    @objc private func openTranslation() { reader?.showTranslation() }
     @objc private func openReader() { reader?.show() }
     @objc private func readSelection() { reader?.readSelection() }
     @objc private func readClipboard() { reader?.readClipboard() }
