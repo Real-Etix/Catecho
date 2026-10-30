@@ -12,6 +12,20 @@ struct ReaderInbox {
     func pendingCount() throws -> Int { try candidates(translation: false).count }
     func pendingTranslationCount() throws -> Int { try candidates(translation: true).count }
 
+    // Clear only the filenames present at this action's snapshot. Decoding is
+    // unnecessary; unlink removes a request/symlink, never its target or a directory.
+    // A single scan avoids quadratic dequeue rescans and never consumes later arrivals.
+    func discardPendingTranslations() throws {
+        let snapshot = try candidates(translation: true)
+        var failed = false
+        for url in snapshot {
+            if unlink(url.path) != 0 && errno != ENOENT { failed = true }
+        }
+        if failed {
+            throw ReaderError("Some waiting translations could not be cleared. Check inbox permissions and choose Clear waiting again.")
+        }
+    }
+
     func dequeue() throws -> ReaderCapture? {
         try consume(translation: false, maximumBytes: ReaderCapture.maximumTransportBytes) { data in
             // Codable legacy captures ignore unknown keys. A typed envelope must

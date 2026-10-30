@@ -264,17 +264,13 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
     func clearWaitingTranslations() {
         translation.clearWaiting()
         guard let inbox else { return }
-        // Snapshot a bounded lane count. Malformed requests are removed by the
-        // inbox even when decode throws, so one bad entry cannot hide the rest.
-        do {
-            let count = try inbox.pendingTranslationCount()
-            for _ in 0..<min(count, 1000) {
-                do { _ = try inbox.dequeueTranslation() }
-                catch { translation.showError(error.localizedDescription) }
-            }
-            translation.inboxPendingCount = try inbox.pendingTranslationCount()
-        } catch { translation.showError(error.localizedDescription) }
+        do { try inbox.discardPendingTranslations() }
+        catch { translation.showError(error.localizedDescription) }
+        // Refresh even after a partial unlink failure so remaining work is visible.
+        do { translation.inboxPendingCount = try inbox.pendingTranslationCount() }
+        catch { translation.showError(error.localizedDescription) }
     }
+
     private func scheduleTranslationPump() {
         guard !pumpScheduled, !captureWork.isShuttingDown else { return }
         pumpScheduled = true

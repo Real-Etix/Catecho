@@ -50,6 +50,7 @@ struct FixtureExtractor: ReaderBookExtracting {
     }
     static func selection(_ text: String = "Synthetic excerpt") -> ReaderTranslationSelection { .init(kind: .selection, title: "Fixture", text: text, sourceURL: nil) }
     @MainActor static func main() async throws {
+        try await clearLargeWaitingSnapshot()
         try await admissionAndInbox()
         let provider = ControlledTranslator()
         let controller = ReaderController(provider: NeverSummary(), integrationEnabled: false, translationProvider: provider)
@@ -215,6 +216,47 @@ struct FixtureExtractor: ReaderBookExtracting {
         preferred.changeTarget("source"); precondition(preferred.target == "en")
         await preferred.shutdown()
         await immediate.shutdown()
+    }
+
+    @MainActor static func clearLargeWaitingSnapshot() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("translation-clear-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let inbox = ReaderInbox(directory: directory), provider = ControlledTranslator()
+        let controller = ReaderController(provider: NeverSummary(), integrationEnabled: false,
+            translationProvider: provider, translationInbox: inbox)
+        let summary = ReaderCapture(schemaVersion: 1, kind: .selection, title: "Retain summary", text: "Synthetic summary source", sourceURL: nil)
+        try JSONEncoder().encode(summary).write(to: directory.appendingPathComponent("summary.json"))
+        let request = try JSONEncoder().encode(ReaderTranslationRequest(type: "translation-request", schemaVersion: 1, selection: selection("Disk waiter")))
+        func fill() throws {
+            for index in 0..<1001 { try request.write(to: directory.appendingPathComponent("translation-\(index).json")) }
+            // One malformed entry must not prevent clearing the remaining valid snapshot.
+            try Data("invalid".utf8).write(to: directory.appendingPathComponent("translation-0.json"))
+        }
+        try controller.submitTranslation(selection("Active translation"))
+        await wait { await provider.count == 1 }
+        for action in ["clear", "idle cancel", "shutdown"] {
+            try fill()
+            let started = Date()
+            if action == "clear" { controller.clearWaitingTranslations() }
+            else if action == "idle cancel" { controller.cancelTranslation() }
+            else { await controller.shutdown() }
+            print("Snapshot \(action): \(Date().timeIntervalSince(started)) seconds for 1,001 requests")
+            let left = try inbox.pendingTranslationCount(), summaries = try inbox.pendingCount()
+            precondition(left == 0, "\(action) left browser translations beyond the former 1,000-entry cap")
+            precondition(summaries == 1 && controller.translation.pendingCount == 0)
+            if action == "clear" {
+                precondition(controller.translation.isBusy && controller.translation.document?.selection.text == "Active translation")
+                await provider.finish(); await wait { !controller.translation.hasPendingWork }
+                precondition(controller.translation.result != nil)
+            }
+            controller.pollTranslationRequests()
+            // Exercise both explicit delivery and scheduled ownership-drainage pump.
+            try? await Task.sleep(for: .milliseconds(20))
+            let calls = await provider.count
+            precondition(calls == 1, "Cleared translations must never start after \(action)")
+        }
+        print("PASS Clear waiting, idle Cancel and shutdown drain all 1,001 disk requests, preserve summary/active translation and never restart cleared work")
     }
 
 }
