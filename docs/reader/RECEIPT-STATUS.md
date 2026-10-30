@@ -10,8 +10,8 @@ The design iterations established realistic printed typography/texture/tear, con
 
 | Task | State |
 | --- | --- |
-| Immutable receipt/presentation/placement | Pending |
-| Shared expanded Reader and routing | Pending |
+| Immutable receipt/presentation/placement | Implemented `2f2429d`; scoped review approved, receipt/native regressions pass |
+| Shared expanded Reader and routing | In progress |
 | Radio mode/paper/window integration | Pending |
 | Synthetic native acceptance and reviewed build | Pending |
 
