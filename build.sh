@@ -26,6 +26,7 @@ cat > "$RADIO_APP/Contents/Info.plist" <<'PLIST'
         <key>NSMenuItem</key><dict><key>default</key><string>Translate &amp; Explain with Catecho</string></dict>
         <key>NSMessage</key><string>translateSelection</string>
         <key>NSPortName</key><string>Catecho</string>
+        <key>NSRequiredContext</key><dict/>
         <key>NSSendTypes</key><array><string>public.utf8-plain-text</string></array>
     </dict></array>
 <key>CFBundleExecutable</key><string>LittleRadio</string>
