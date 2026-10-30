@@ -6,10 +6,13 @@ struct ReaderLibraryView: View {
     var onClose: () -> Void = {}
     var onBooks: () -> Void = {}
     var externalBusy = false
+    var onOpen: ((ReaderLibraryItem) -> Bool)? = nil
     @State private var pendingRemoval: ReaderLibraryItem?
     @FocusState private var searchFocused: Bool
+    var embedded = false
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            if !embedded {
             HStack {
                 Button { model.dismiss() } label: { Label("Reader", systemImage: "chevron.left") }
                     .keyboardShortcut("[", modifiers: .command)
@@ -20,6 +23,7 @@ struct ReaderLibraryView: View {
                     .accessibilityLabel("Close reader").keyboardShortcut(.escape, modifiers: [])
             }
             HStack { Text("Readings").font(.system(size: 13, weight: .semibold)); Button("Books", action: onBooks); Spacer() }
+            }
             HStack(spacing: 8) {
                 TextField("Search saved readings", text: $model.query)
                     .textFieldStyle(.roundedBorder).focused($searchFocused).onSubmit { model.search() }
@@ -55,7 +59,7 @@ struct ReaderLibraryView: View {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(model.items) { item in
                             VStack(alignment: .leading, spacing: 8) {
-                                Button { model.open(item, reader: reader) } label: {
+                                Button { if let onOpen { _ = onOpen(item) } else { model.open(item, reader: reader) } } label: {
                                     VStack(alignment: .leading, spacing: 5) {
                                         Text(item.capture.title.isEmpty ? "Captured excerpt" : item.capture.title)
                                             .font(.system(size: 16, weight: .semibold, design: .serif)).lineLimit(2)
@@ -80,10 +84,10 @@ struct ReaderLibraryView: View {
             if let status = model.status { Text(status).font(.system(size: 12)).accessibilityAddTraits(.updatesFrequently) }
             Text("Saved on this Mac · newest first").font(.system(size: 11)).foregroundStyle(Color.radioInk.opacity(0.75))
         }
-        .padding(20).frame(width: 470, height: 650)
+        .padding(20).frame(width: embedded ? nil : 470, height: embedded ? nil : 650).frame(maxWidth: embedded ? .infinity : nil, maxHeight: embedded ? .infinity : nil)
         .foregroundStyle(Color.radioInk).background(Color.radioCream)
         .tint(Color(red: 0.27, green: 0.36, blue: 0.25)).preferredColorScheme(.light)
-        .onAppear { searchFocused = true }
+        .onAppear { if !embedded { searchFocused = true } }
         .confirmationDialog("Remove this saved reading?", isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }), titleVisibility: .visible) {
             if let item = pendingRemoval {
                 Button("Remove saved text and summary", role: .destructive) { model.remove(item); pendingRemoval = nil }

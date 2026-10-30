@@ -20,12 +20,19 @@ struct ReaderBookView: View {
         guard !externalBusy, !model.isBusy, !model.questions.hasPendingWork else { return }
         if let onSummarizeBook { onSummarizeBook() } else { model.summarizeBook() }
     }
+    var firstPageDraft: Binding<String>? = nil
+    var lastPageDraft: Binding<String>? = nil
+    private var firstPageBinding: Binding<String> { firstPageDraft ?? $firstPage }
+    private var lastPageBinding: Binding<String> { lastPageDraft ?? $lastPage }
     @State private var firstPage = "1"
     @State private var lastPage = "1"
     @State private var sourcesExpanded = false
     @State private var missingExpanded = false
+    var onSource: ((Int) -> Void)? = nil
+    var embedded = false
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if !embedded {
             HStack {
                 Button(action: onBack) { Label("Reader", systemImage: "chevron.left") }.keyboardShortcut("[", modifiers: .command)
                 Spacer()
@@ -34,6 +41,7 @@ struct ReaderBookView: View {
                 Button("Library", action: onLibrary).keyboardShortcut("l", modifiers: .command)
                 Button(action: onClose) { Image(systemName: "xmark").frame(width: 18, height: 22) }
                     .accessibilityLabel("Close reader").keyboardShortcut(.escape, modifiers: [])
+            }
             }
             HStack {
                 Button("Book…", action: onChoose).disabled(model.isBusy || model.questions.isBusy || externalBusy)
@@ -65,7 +73,7 @@ struct ReaderBookView: View {
                         } else if let error = model.preflightError { Text(error).font(.system(size: 12)) }
                         }
                         if model.pane == .ask {
-                            ReaderBookQuestionView(model: model.questions, document: document, selectionTitle: model.selectionTitle)
+                            ReaderBookQuestionView(model: model.questions, document: document, selectionTitle: model.selectionTitle, onSource: onSource)
                         }
                     }
                     if model.isBusy && (model.isImporting || model.pane == .summary) {
@@ -125,7 +133,7 @@ struct ReaderBookView: View {
                         if let onAskBook { onAskBook() } else { model.selectBook(); model.questions.ask() }
                     })
             }
-        }.padding(20).frame(width: 470, height: 650)
+        }.padding(20).frame(width: embedded ? nil : 470, height: embedded ? nil : 650).frame(maxWidth: embedded ? .infinity : nil, maxHeight: embedded ? .infinity : nil)
             .foregroundStyle(Color.radioInk).background(Color.radioCream)
             .tint(Color(red: 0.27, green: 0.36, blue: 0.25)).preferredColorScheme(.light)
             .onAppear(perform: restorePageDraft)
@@ -134,7 +142,7 @@ struct ReaderBookView: View {
     }
     @MainActor private func restorePageDraft() {
         let draft = ReaderBookPageRangeDraft(book: model)
-        firstPage = draft.firstPage; lastPage = draft.lastPage
+        firstPageBinding.wrappedValue = draft.firstPage; lastPageBinding.wrappedValue = draft.lastPage
     }
     @ViewBuilder private func coverage(_ document: ReaderBookDocument) -> some View {
         let readable = document.units.count - document.unreadableUnitIDs.count
@@ -158,11 +166,11 @@ struct ReaderBookView: View {
         } else {
             HStack {
                 Text("Physical pages").font(.system(size: 12))
-                TextField("First", text: $firstPage).frame(width: 42).accessibilityLabel("First physical page")
+                TextField("First", text: firstPageBinding).frame(width: 42).accessibilityLabel("First physical page")
                 Text("to").font(.system(size: 12))
-                TextField("Last", text: $lastPage).frame(width: 42).accessibilityLabel("Last physical page")
-                Button("Use range") { model.selectPages(first: Int(firstPage) ?? 0, last: Int(lastPage) ?? 0) }
-                Button("All") { model.selectBook(); firstPage = "1"; lastPage = String(document.units.count) }
+                TextField("Last", text: lastPageBinding).frame(width: 42).accessibilityLabel("Last physical page")
+                Button("Use range") { model.selectPages(first: Int(firstPageBinding.wrappedValue) ?? 0, last: Int(lastPageBinding.wrappedValue) ?? 0) }
+                Button("All") { model.selectBook(); firstPageBinding.wrappedValue = "1"; lastPageBinding.wrappedValue = String(document.units.count) }
             }.textFieldStyle(.roundedBorder).controlSize(.small).disabled(model.isBusy || model.questions.isBusy || externalBusy)
         }
     }
@@ -187,7 +195,8 @@ struct ReaderBookView: View {
     @ViewBuilder private func note(_ summary: ReaderSummary) -> some View {
         Text(summary.tldr).font(.system(size: 17, design: .serif)).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
         ForEach(Array(summary.points.enumerated()), id: \.offset) { _, point in
-            Text(point.text + " [" + point.sourceIDs.map(String.init).joined(separator: ", ") + "]").font(.system(size: 13)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+            Text(point.text).font(.system(size: 13)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+            ReaderSourceLinks(ids: point.sourceIDs, onSource: onSource)
         }
     }
 }

@@ -52,8 +52,11 @@ import Combine
     func save(reader: ReaderModel) {
         guard !mutations.isShuttingDown, !mutating, !reader.isBusy,
               let capture = reader.document?.capture, let summary = reader.summary else { return }
-        // Values are captured synchronously, before the reader can change.
-        let language = reader.language, revision = reader.revision, store = store
+        save(capture: capture, summary: summary, language: reader.resultLanguage ?? reader.language, revision: reader.revision)
+    }
+    func save(capture: ReaderCapture, summary: ReaderSummary, language: String, revision: UUID? = nil) {
+        guard !mutations.isShuttingDown, !mutating else { return }
+        let store = store
         mutating = true; error = nil; savedReaderRevision = nil; status = nil; updateBusy()
         mutations.start { [weak self] in
             do {

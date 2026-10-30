@@ -497,3 +497,68 @@ enum RadioLanguage: String, CaseIterable {
         "AI: Google DeepMind + Hugging Face\nResearch: arXiv cs.AI · Repositories: GitHub\nBriefings use source excerpts. No AI subscription or cloud backend.": ("AI：Google DeepMind + Hugging Face\n研究：arXiv cs.AI · 仓库：GitHub\n资讯采用来源摘录，无需 AI 订阅或云端服务。", "AI：Google DeepMind + Hugging Face\n研究：arXiv cs.AI · 儲存庫：GitHub\n資訊採用來源摘錄，無需 AI 訂閱或雲端服務。"),
     ]
 }
+
+extension RadioLanguage {
+    /// Reader-only views receive this function from their native host so fixture
+    /// compilation does not pull in the feed's localization dependencies.
+    func readerText(_ key: String) -> String {
+        guard let pair = Self.readerStrings[key] else { return text(key) }
+        switch resolved() { case .simplified: return pair.0; case .traditional: return pair.1; default: return key }
+    }
+    private static let readerStrings: [String: (String, String)] = [
+        "Source": ("来源", "來源"),
+        "Selected text": ("所选文字", "所選文字"),
+        "Clipboard summary": ("剪贴板摘要", "剪貼簿摘要"),
+        "Screen area": ("屏幕区域", "螢幕區域"),
+        "Video link…": ("视频链接…", "影片連結…"),
+        "Audio / video file…": ("音频／视频文件…", "音訊／影片檔案…"),
+        "PDF / EPUB book…": ("PDF／EPUB 图书…", "PDF／EPUB 書籍…"),
+        "Translate clipboard": ("翻译剪贴板", "翻譯剪貼簿"),
+        "Library": ("资料库", "資料庫"),
+        "Close reader": ("关闭阅读器", "關閉閱讀器"),
+        "Reader destination": ("阅读器内容", "閱讀器內容"),
+        "Summary": ("摘要", "摘要"),
+        "Book": ("图书", "書籍"),
+        "Translation": ("翻译", "翻譯"),
+        "Readings": ("阅读记录", "閱讀記錄"),
+        "Books": ("图书", "書籍"),
+        "Retained result": ("保留的结果", "保留的結果"),
+        "Previous result": ("上一份结果", "上一份結果"),
+        "Result": ("结果", "結果"),
+        "Operation controls": ("操作与进度", "操作與進度"),
+        "Retry / operation controls": ("重试／操作与进度", "重試／操作與進度"),
+        "Saved to Library.": ("已保存到资料库。", "已儲存到資料庫。"),
+        "Saved to Books.": ("已保存到图书。", "已儲存到書籍。"),
+        "Result language": ("结果语言", "結果語言"),
+        "Complete result · extracted text only": ("结果完整 · 仅依据提取文字", "結果完整 · 僅依據擷取文字"),
+        "Incomplete result · completed evidence only": ("结果不完整 · 仅显示已完成的依据", "結果不完整 · 僅顯示已完成的依據"),
+        "Processed passages": ("已处理段落", "已處理段落"),
+        "Missing readable text": ("缺少可读文字", "缺少可讀文字"),
+        "Original passages": ("原文段落", "原文段落"),
+        "Save": ("保存", "儲存"),
+        "Copy translation": ("复制译文", "複製譯文"),
+        "Copy result": ("复制结果", "複製結果"),
+        "Copy all": ("复制全部", "複製全部"),
+        "Source language": ("原文语言", "原文語言"),
+        "Captured scope": ("捕获范围", "擷取範圍"),
+        "Copied text only": ("仅复制的文字", "僅複製的文字"),
+        "Selected text only": ("仅所选文字", "僅所選文字"),
+        "Covered scope": ("已涵盖范围", "已涵蓋範圍"),
+        "Transcript only · visual frames excluded": ("仅字幕／语音转录 · 不含画面", "僅字幕／語音轉錄 · 不含畫面"),
+        "Overview": ("概览", "概覽"),
+        "Q&A stays in this session": ("问答仅保留于本次会话", "問答僅保留於本次工作階段"),
+        "Meaning": ("含义", "含義"),
+        "Terms": ("词语", "詞語"),
+        "Structure": ("结构", "結構"),
+        "Ambiguity": ("歧义", "歧義"),
+        "Generated examples · not source text": ("生成示例 · 非原文", "生成範例 · 非原文"),
+        "Supported by extracted text": ("提取文字提供依据", "擷取文字提供依據"),
+        "Insufficient evidence in extracted text": ("提取文字中依据不足", "擷取文字中依據不足"),
+        "Open source passage": ("打开原文段落", "開啟原文段落"),
+        "Selection": ("所选文字", "所選文字"),
+        "Clipboard": ("剪贴板", "剪貼簿"),
+        "Screen": ("屏幕区域", "螢幕區域"),
+        "Page": ("网页", "網頁"),
+        "Transcript": ("转录文字", "轉錄文字")
+    ]
+}

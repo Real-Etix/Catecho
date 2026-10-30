@@ -37,7 +37,11 @@ import Combine
     }
     func save(book: ReaderBookModel) {
         guard !mutations.isShuttingDown, !mutating, !book.isBusy, let document = book.document, let result = book.result, !result.chunks.isEmpty else { return }
-        let revision = book.revision, store = store
+        save(document: document, result: result, revision: book.revision)
+    }
+    func save(document: ReaderBookDocument, result: ReaderBookResult, revision: UUID? = nil) {
+        guard !mutations.isShuttingDown, !mutating, !result.chunks.isEmpty else { return }
+        let store = store
         mutating = true; error = nil; status = nil; feedbackRevision = revision; saveFeedback = nil; updateBusy()
         mutations.start { [weak self] in
             do {

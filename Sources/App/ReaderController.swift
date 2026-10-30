@@ -10,11 +10,16 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
 }
 @MainActor final class ReaderController: NSObject {
     let translation: ReaderTranslationModel
-    private var translationPanel: NSPanel?
     private var admissionObservers: Set<AnyCancellable> = []
     private var pumpScheduled = false
     private var translationArrival = ReaderInboxArrival()
     let model: ReaderModel
+    let presentation: ReaderPresentationModel
+    let workspace: ReaderWorkspaceState
+    var requestReveal: (@MainActor () -> Void)?
+    var radioFrame: (@MainActor () -> CGRect?)?
+    var localize: (String) -> String = { $0 } { didSet { workspace.localizationDidChange() } }
+    private var revealedPrintRevision: UInt64 = 0
     let library: ReaderLibraryModel
     let book: ReaderBookModel
     let books: ReaderBookLibraryModel
@@ -85,7 +90,14 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
         } else { resolvedTranslator = ReaderUnavailableTranslationProvider() }
         translation = ReaderTranslationModel(provider: resolvedTranslator,
             preferences: translationPreferences ?? (integrationEnabled ? ReaderTranslationDefaults(.standard) : ReaderTranslationMemoryPreferences()))
+        presentation = ReaderPresentationModel(reader: model, book: book, translation: translation)
+        workspace = ReaderWorkspaceState(presentation: presentation, reader: model, library: library, book: book, books: books, translation: translation)
         super.init()
+        presentation.presentationDidChange = { [weak self] in
+            guard let self, self.presentation.printRevision != self.revealedPrintRevision else { return }
+            self.revealedPrintRevision = self.presentation.printRevision
+            self.requestReveal?()
+        }
         translation.stateDidChange = { [weak self] in self?.scheduleTranslationPump() }
         captureWork.pendingWorkDidChange = { [weak self] in self?.scheduleTranslationPump() }
         for publisher in [model.objectWillChange, book.objectWillChange, library.objectWillChange, books.objectWillChange] {
@@ -103,14 +115,50 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
         guard let app, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
         lastExternalPID = app.processIdentifier
     }
-    func show() {
+    func show() { showExpanded(destination: .summary) }
+    func showExpanded(destination: ReaderPresentationModel.Destination) {
         guard !captureWork.isShuttingDown else { return }
+        if destination == .library { workspace.showLibrary() } else { workspace.navigate(destination) }; revealExpanded()
+    }
+    func showLibrary() {
+        guard !captureWork.isShuttingDown else { return }
+        workspace.showLibrary(); revealExpanded()
+    }
+    func expandReceipt(sourceID: Int? = nil) {
+        guard !captureWork.isShuttingDown else { return }
+        presentation.expandReceipt()
+        if let sourceID { presentation.focusSource(sourceID) }
+        revealExpanded()
+    }
+    func copyReceipt(_ snapshot: ReaderReceiptSnapshot? = nil) {
+        guard let snapshot = snapshot ?? presentation.receipt else { return }
+        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(snapshot.copyText, forType: .string)
+    }
+    func saveReceipt(_ snapshot: ReaderReceiptSnapshot? = nil) {
+        guard !captureWork.isShuttingDown, let snapshot = snapshot ?? presentation.receipt, let payload = snapshot.savePayload else { return }
+        switch payload {
+        case .reading(let capture, let summary, let language):
+            guard !library.isBusy else { return }; workspace.recordSave(of: snapshot)
+            library.save(capture: capture, summary: summary, language: language)
+        case .book(let document, let result):
+            guard !books.isBusy else { return }; workspace.recordSave(of: snapshot)
+            books.save(document: document, result: result)
+        }
+    }
+    @discardableResult func openSavedReading(_ item: ReaderLibraryItem) -> Bool {
+        guard canStartBookWork, !library.isBusy, library.open(item, reader: model) else { return false }
+        presentation.presentRestoredReading(item); return true
+    }
+    private func revealExpanded() {
         ReaderMediaInput.ensureEditingMenu()
         if panel == nil {
-            let panel = ReaderPanel(contentRect: CGRect(x: 0, y: 0, width: 470, height: 650), styleMask: [.titled, .closable, .utilityWindow], backing: .buffered, defer: false)
+            let visible = currentVisibleFrame
+            let frame = ReaderWorkspaceState.windowFrame(visibleFrame: visible, radioFrame: radioFrame?())
+            let panel = ReaderPanel(contentRect: frame, styleMask: [.titled, .closable, .resizable, .utilityWindow], backing: .buffered, defer: false)
             panel.title = "Catecho Reader"; panel.level = .floating
             panel.isReleasedWhenClosed = false; panel.hidesOnDeactivate = false
-            panel.contentView = NSHostingView(rootView: ReaderWorkspaceView(reader: model, library: library, book: book, books: books, translation: translation,
+            panel.contentView = NSHostingView(rootView: ReaderWorkspaceView(reader: model, library: library, book: book, books: books, translation: translation, presentation: presentation, state: workspace,
+                localize: { [weak self] in self?.localize($0) ?? $0 },
                 onBook: { [weak self] in self?.readBook() },
                 onSelection: { [weak self] in self?.readSelection() }, onClipboard: { [weak self] in self?.readClipboard() },
                 onScreen: { [weak self] in self?.readScreen() },
@@ -121,12 +169,38 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
                 onSummarizeBook: { [weak self] in self?.summarizeWholeBook() },
                 onAskSelection: { [weak self] in self?.askBookSelection() },
                 onAskBook: { [weak self] in self?.askWholeBook() },
-                onOpenBook: { [weak self] item in self?.openSavedBook(item) ?? false }))
-            panel.center(); self.panel = panel
+                onOpenBook: { [weak self] item in self?.openSavedBook(item) ?? false },
+                onOpenReading: { [weak self] item in self?.openSavedReading(item) ?? false },
+                onTranslate: { [weak self] in self?.retryTranslation() }, onTranslateClipboard: { [weak self] in self?.translateClipboard() },
+                onCancelTranslation: { [weak self] in self?.cancelTranslation() }, onClearWaiting: { [weak self] in self?.clearWaitingTranslations() },
+                onCopyReceipt: { [weak self] in guard let self else { return }; self.copyReceipt(self.presentation.expandedReceipt) },
+                onSaveReceipt: { [weak self] in guard let self else { return }; self.saveReceipt(self.presentation.expandedReceipt) }))
+            self.panel = panel
+            // Clamp the titled window as well as its content to the available desktop.
+            var windowFrame = panel.frame
+            windowFrame.size.width = min(windowFrame.width, visible.width); windowFrame.size.height = min(windowFrame.height, visible.height)
+            windowFrame.origin.x = min(max(windowFrame.minX, visible.minX), visible.maxX - windowFrame.width)
+            windowFrame.origin.y = min(max(windowFrame.minY, visible.minY), visible.maxY - windowFrame.height)
+            panel.setFrame(windowFrame, display: false)
+        }
+        if let panel {
+            let visible = currentVisibleFrame
+            let titlebarHeight = panel.frame.height - panel.contentRect(forFrameRect: panel.frame).height
+            panel.contentMinSize = CGSize(width: min(470, visible.width), height: min(420, max(1, visible.height - titlebarHeight)))
+            var frame = panel.frame
+            frame.size.width = min(frame.width, visible.width); frame.size.height = min(frame.height, visible.height)
+            frame.origin.x = min(max(frame.minX, visible.minX), visible.maxX - frame.width)
+            frame.origin.y = min(max(frame.minY, visible.minY), visible.maxY - frame.height)
+            panel.setFrame(frame, display: false)
         }
         panel?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
     }
-    func hide() { library.dismiss(); books.dismiss(); panel?.orderOut(nil) }
+    private var currentVisibleFrame: CGRect {
+        let anchor = radioFrame?()
+        return NSScreen.screens.first(where: { screen in anchor.map { screen.frame.intersects($0) } ?? false })?.visibleFrame
+            ?? panel?.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? CGRect(x: 0, y: 0, width: 620, height: 690)
+    }
+    func hide() { panel?.orderOut(nil) }
     var translationOwnsWork: Bool { translation.isBusy || translation.hasPendingWork }
     var isBookBusy: Bool { book.isBusy || book.hasPendingWork }
     var hasPendingCaptureWork: Bool { captureWork.hasPendingWork }
@@ -141,6 +215,7 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
     }
     func readBook() {
         guard integrationEnabled, canStartBookWork else { return }
+        showExpanded(destination: .book)
         book.importBook(ReaderBookInput.choose())
     }
     func nextCapture() { next() }
@@ -158,9 +233,14 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
     }
     @discardableResult func openSavedBook(_ item: ReaderBookLibraryItem) -> Bool {
         guard canStartBookWork, !books.isBusy else { return false }
-        return books.open(item, book: book)
+        guard books.open(item, book: book) else { return false }
+        presentation.presentRestoredBook(item); return true
     }
     var isKey: Bool { panel?.isKeyWindow == true }
+    private func revealReading() {
+        workspace.navigate(.summary)
+        if let requestReveal { requestReveal() } else { show() }
+    }
     private func prepareCapture() { cancel(); library.dismiss(); model.notice = nil }
     func readSelection() {
         guard !translationOwnsWork, integrationEnabled, !isBookBusy, !captureWork.isShuttingDown else { return }
@@ -168,14 +248,14 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
         remember(NSWorkspace.shared.frontmostApplication)
         do { let capture = try ReaderNativeCapture.selection(pid: lastExternalPID); model.accept(capture) }
         catch { model.showError(error.localizedDescription) }
-        show()
+        revealReading()
     }
     func readClipboard() {
         guard !translationOwnsWork, integrationEnabled, !isBookBusy, !captureWork.isShuttingDown else { return }
         prepareCapture()
         do { model.accept(try ReaderNativeCapture.clipboard()) }
         catch { model.showError(error.localizedDescription) }
-        show()
+        revealReading()
     }
     func readVideo() {
         guard !translationOwnsWork, integrationEnabled, !isBookBusy, !captureWork.isShuttingDown, !model.isBusy, let value = ReaderMediaInput.videoLink() else { return }
@@ -191,7 +271,7 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
             let request = try request.validated()
             model.readMedia(request, using: try ReaderMediaInput.reader())
         } catch { model.showError(error.localizedDescription) }
-        show()
+        revealReading()
     }
     func readScreen() {
         guard !translationOwnsWork, (integrationEnabled || syntheticCaptureEnabled), !isBookBusy, !captureWork.isShuttingDown else { return }
@@ -204,11 +284,11 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
                 let capture = try await captureScreen()
                 guard let self, self.captureID == id, !Task.isCancelled else { return }
                 self.capturing = false
-                if let capture { self.model.accept(capture); self.show() }
+                if let capture { self.model.accept(capture); self.revealReading() }
             } catch {
                 guard let self, self.captureID == id, !Task.isCancelled else { return }
                 self.capturing = false
-                self.model.showError(error.localizedDescription); self.show()
+                self.model.showError(error.localizedDescription); self.revealReading()
             }
         }
     }
@@ -222,27 +302,29 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
             if !translationOwnsWork && !model.isBusy && !capturing && model.document == nil && model.pendingCount > 0 {
                 pendingArrivalReveal = false; next()
             } else if pendingArrivalReveal && !capturing {
-                pendingArrivalReveal = false; show()
+                pendingArrivalReveal = false; workspace.revealIncoming(.summary); requestReveal?()
             }
         } catch { model.notice = "A browser capture could not be opened: \(error.localizedDescription)" }
     }
     private func next() {
         guard !translationOwnsWork, let inbox, !isBookBusy, !captureWork.isShuttingDown, !model.isBusy && !capturing else { return }
         do {
-            if let capture = try inbox.dequeue() { model.accept(capture); show() }
+            if let capture = try inbox.dequeue() { model.accept(capture); revealReading() }
             model.pendingCount = try inbox.pendingCount()
             _ = inboxArrival.observe(model.pendingCount)
-        } catch { model.notice = "A browser capture could not be opened: \(error.localizedDescription)"; show() }
+        } catch { model.notice = "A browser capture could not be opened: \(error.localizedDescription)"; revealReading() }
     }
     func submitTranslation(_ selection: ReaderTranslationSelection) throws {
         do {
             guard !captureWork.isShuttingDown else { throw ReaderError("Catecho is closing. Reopen it before translating.") }
+            workspace.revealIncoming(.translation)
             try translation.enqueue(selection)
             pumpTranslations()
-            if integrationEnabled { showTranslation() }
+            if integrationEnabled { requestReveal?() }
         } catch {
             translation.showError(error.localizedDescription)
-            if integrationEnabled { showTranslation() }
+            workspace.revealIncoming(.translation)
+            if integrationEnabled { requestReveal?() }
             throw error
         }
     }
@@ -295,6 +377,7 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
                 guard translation.waiting.count < ReaderTranslationModel.maximumWaiting else { break }
                 do {
                     if let selection = try inbox.dequeueTranslation() {
+                        workspace.revealIncoming(.translation)
                         try translation.enqueue(selection)
                         pumpTranslations()
                     }
@@ -302,28 +385,12 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
             }
             translation.inboxPendingCount = try inbox.pendingTranslationCount()
             _ = translationArrival.observe(translation.inboxPendingCount)
-            if arrived && integrationEnabled { showTranslation() }
+            if arrived { workspace.revealIncoming(.translation); if integrationEnabled { requestReveal?() } }
         } catch { translation.showError(error.localizedDescription) }
     }
-    var isTranslationKey: Bool { translationPanel?.isKeyWindow == true }
-    func showTranslation() {
-        guard !captureWork.isShuttingDown else { return }
-        ReaderMediaInput.ensureEditingMenu()
-        if translationPanel == nil {
-            let panel = ReaderPanel(contentRect: CGRect(x: 0, y: 0, width: 470, height: 650), styleMask: [.titled, .closable, .utilityWindow], backing: .buffered, defer: false)
-            panel.title = "Catecho · Detailed Translation"; panel.level = .floating
-            panel.isReleasedWhenClosed = false; panel.hidesOnDeactivate = false
-            panel.contentView = NSHostingView(rootView: ReaderTranslationView(model: translation,
-                onTranslate: { [weak self] in self?.retryTranslation() },
-                onClipboard: { [weak self] in self?.translateClipboard() },
-                onCancel: { [weak self] in self?.cancelTranslation() },
-                onClearWaiting: { [weak self] in self?.clearWaitingTranslations() },
-                onClose: { [weak self] in self?.hideTranslation() }))
-            panel.center(); translationPanel = panel
-        }
-        translationPanel?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
-    }
-    func hideTranslation() { translationPanel?.orderOut(nil) }
+    var isTranslationKey: Bool { isKey && presentation.destination == .translation }
+    func showTranslation() { showExpanded(destination: .translation) }
+    func hideTranslation() { hide() }
     private func registerShortcut() {
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         let context = Unmanaged.passUnretained(self).toOpaque()

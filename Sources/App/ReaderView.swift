@@ -22,14 +22,17 @@ struct ReaderView: View {
         guard !externalBusy, !model.isBusy else { return }
         if let onRetry { onRetry() } else { model.retry() }
     }
+    var onSource: ((Int) -> Void)? = nil
+    var embedded = false
     var body: some View {
         Group {
-            if library.isPresented { ReaderLibraryView(model: library, reader: model, onClose: onClose, onBooks: onBooksLibrary, externalBusy: externalBusy) }
+            if library.isPresented && !embedded { ReaderLibraryView(model: library, reader: model, onClose: onClose, onBooks: onBooksLibrary, externalBusy: externalBusy) }
             else { readerContent }
         }
     }
     private var readerContent: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if !embedded {
             HStack {
                 Text("Context Reader").font(.system(size: 19, weight: .semibold, design: .serif))
                 Spacer()
@@ -47,11 +50,12 @@ struct ReaderView: View {
                 Button("Video link…", action: onVideo)
                 Button("Audio / video file…", action: onMediaFile)
             }.disabled(model.isBusy || externalBusy).padding(.bottom, 12)
+            }
             HStack {
                 Text(model.document?.capture.kind.rawValue.capitalized ?? (model.isPreparingMedia ? "Media transcript" : "Choose an excerpt"))
                     .font(.system(size: 11, weight: .semibold)).textCase(.uppercase)
                 Spacer()
-                Picker("Output", selection: Binding(get: { model.language }, set: { model.changeLanguage($0) })) {
+                Picker("Output", selection: Binding(get: { model.language }, set: { model.stageLanguage($0) })) {
                     Text("Source language").tag("source")
                     Text("English").tag("en")
                     Text("简体中文").tag("zh-Hans")
@@ -80,8 +84,8 @@ struct ReaderView: View {
                         Text(summary.tldr).font(.system(size: 17, design: .serif)).lineSpacing(4)
                         Text("Key points").font(.system(size: 13, weight: .semibold)).padding(.top, 5)
                         ForEach(Array(summary.points.enumerated()), id: \.offset) { _, point in
-                            Text(point.text + "  [" + point.sourceIDs.map(String.init).joined(separator: ", ") + "]")
-                                .font(.system(size: 14)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+                            Text(point.text).font(.system(size: 14)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+                            ReaderSourceLinks(ids: point.sourceIDs, onSource: onSource)
                         }
                     }
                     if let document = model.document {
@@ -126,7 +130,7 @@ struct ReaderView: View {
                 if model.pendingCount > 0 { Button("Next capture (\(model.pendingCount))", action: onNext).disabled(model.isBusy || externalBusy) }
             }.padding(.top, 12).frame(minHeight: 30)
         }
-        .padding(20).frame(width: 470, height: 650)
+        .padding(20).frame(width: embedded ? nil : 470, height: embedded ? nil : 650).frame(maxWidth: embedded ? .infinity : nil, maxHeight: embedded ? .infinity : nil)
         .foregroundStyle(Color.radioInk).background(Color.radioCream)
         .tint(Color(red: 0.27, green: 0.36, blue: 0.25)).preferredColorScheme(.light)
     }

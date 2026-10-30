@@ -5,6 +5,7 @@ struct ReaderBookQuestionView: View {
     @ObservedObject var model: ReaderBookQuestionModel
     let document: ReaderBookDocument
     let selectionTitle: String
+    var onSource: ((Int) -> Void)? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Ask about the extracted text").font(.system(size: 14, weight: .semibold))
@@ -78,6 +79,7 @@ struct ReaderBookQuestionView: View {
         ForEach(Array(answer.points.enumerated()), id: \.offset) { _, point in
             VStack(alignment: .leading, spacing: 6) {
                 Text(point.text).font(.system(size: 13)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+                if onSource != nil { ReaderSourceLinks(ids: point.sourceIDs, onSource: onSource) }
                 ForEach(point.sourceIDs, id: \.self) { id in
                     if let source = document.sources.first(where: { $0.id == id }) {
                         DisclosureGroup("[\(id)] " + document.units[source.unitID - 1].locator) {

@@ -10,14 +10,18 @@ struct ReaderTranslationView: View {
     var onClose: () -> Void = {}
     @State private var copied: String?
     private let sage = Color(red: 0.86, green: 0.89, blue: 0.80)
+    var onSource: ((Int) -> Void)? = nil
+    var embedded = false
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if !embedded {
             HStack {
                 Text("Detailed Translation").font(.system(size: 19, weight: .semibold, design: .serif))
                 Spacer()
                 Button(action: onClose) { Image(systemName: "xmark").frame(width: 22, height: 22) }
                     .accessibilityLabel("Close translation").keyboardShortcut(.escape, modifiers: [])
             }.padding(.bottom, 14)
+            }
             HStack {
                 Picker("Translate to", selection: Binding(get: { model.target }, set: { model.changeTarget($0) })) {
                     Text("简体中文").tag("zh-Hans")
@@ -61,7 +65,8 @@ struct ReaderTranslationView: View {
                     if let result = model.result {
                         section("Translation · " + ReaderTranslationPreview.languageName(model.resultLanguage ?? "")) {
                             ForEach(result.translations, id: \.sourceID) { passage in
-                                Text("[\(passage.sourceID)]  " + passage.text).font(.system(size: 17, design: .serif)).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
+                                Text(passage.text).font(.system(size: 17, design: .serif)).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
+                                ReaderSourceLinks(ids: [passage.sourceID], onSource: onSource)
                             }
                         }
                         if model.target != model.resultLanguage { Text("New target selected. Choose Translate to generate a new result.").font(.system(size: 12)) }
@@ -100,7 +105,7 @@ struct ReaderTranslationView: View {
                 Button("Copy all") { copy(model.copyAll, label: "Translation and details copied") }.disabled(model.result == nil)
             }.padding(.top, 12)
             if let copied { Text(copied).font(.system(size: 11)).padding(.top, 6).accessibilityAddTraits(.updatesFrequently) }
-        }.padding(20).frame(width: 470, height: 650).background(Color.radioCream).foregroundStyle(Color.radioInk)
+        }.padding(20).frame(width: embedded ? nil : 470, height: embedded ? nil : 650).frame(maxWidth: embedded ? .infinity : nil, maxHeight: embedded ? .infinity : nil).background(Color.radioCream).foregroundStyle(Color.radioInk)
     }
     private func copy(_ text: String, label: String) {
         guard !text.isEmpty else { return }
@@ -115,6 +120,7 @@ struct ReaderTranslationView: View {
             section(title) {
                 ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
                     Text(entry.quote + " [" + entry.sourceIDs.map(String.init).joined(separator: ", ") + "]").font(.system(size: 13, weight: .medium))
+                    ReaderSourceLinks(ids: entry.sourceIDs, onSource: onSource)
                     prose(entry.explanation)
                 }
             }

@@ -85,8 +85,23 @@ import CryptoKit
         route(to: .library)
     }
     func selectLibraryCategory(_ value: LibraryCategory) { libraryCategory = value; presentationDidChange?() }
-    func expandReceipt() {
-        guard let receipt else { return }
+    /// Read-only adapter access preserves a lane's canonical result identity even
+    /// when another lane currently owns the paper. It never publishes or prints.
+    func snapshotForDestination(_ destination: Destination) -> ReaderReceiptSnapshot? {
+        let lane: Lane
+        switch destination {
+        case .summary: lane = .reading
+        case .book: lane = book.pane == .ask ? .question : .book
+        case .translation: lane = .translation
+        case .library: return nil
+        }
+        guard !busy(lane), let id = key(lane) else { return nil }
+        if receipt?.id == id { return receipt }
+        if expandedReceipt?.id == id { return expandedReceipt }
+        return snapshot(lane, id: id)
+    }
+    func expandReceipt(_ snapshot: ReaderReceiptSnapshot? = nil) {
+        guard let receipt = snapshot ?? receipt else { return }
         mode = .reader; destination = Self.destination(for: receipt.kind); expandedReceipt = receipt
         focusedSourceID = nil; presentationDidChange?()
     }

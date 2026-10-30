@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 source "$(cd "$(dirname "$0")" && pwd)/toolchain.sh"
-swiftc "${RADIO_FLAGS[@]}" ${READER_SHUTDOWN_FLAGS:-} "${RADIO_LINK_FLAGS[@]}" -parse-as-library "$RADIO_SOURCE_DIR"/Sources/Core/Reader*.swift "$RADIO_SOURCE_DIR"/Sources/App/Reader*.swift "$RADIO_SOURCE_DIR/Sources/App/RadioParts.swift" "$RADIO_SOURCE_DIR/Tests/ReaderShutdown/main.swift" -o "$RADIO_BUILD_DIR/reader-shutdown-tests" -framework AppKit -framework SwiftUI -framework Vision -framework Carbon
+swiftc "${RADIO_FLAGS[@]}" ${READER_SHUTDOWN_FLAGS:-} "${RADIO_LINK_FLAGS[@]}" -parse-as-library "$RADIO_SOURCE_DIR"/Sources/Core/Reader*.swift "$RADIO_SOURCE_DIR"/Sources/App/Reader*.swift "$RADIO_SOURCE_DIR/Sources/App/RadioParts.swift" "$RADIO_SOURCE_DIR/Sources/App/RadioPlacement.swift" "$RADIO_SOURCE_DIR/Tests/ReaderShutdown/main.swift" -o "$RADIO_BUILD_DIR/reader-shutdown-tests" -framework AppKit -framework SwiftUI -framework Vision -framework Carbon
 python3 - "$RADIO_BUILD_DIR/reader-shutdown-tests" <<'PY'
 import os, pathlib, shutil, signal, subprocess, sys, tempfile, time
 with tempfile.TemporaryDirectory(prefix='catecho-shutdown-fixture-') as directory:
