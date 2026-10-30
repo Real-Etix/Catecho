@@ -46,6 +46,8 @@ Center a paper slot near the bottom edge of the radio, below the existing hardwa
 
 The sheet must visibly emerge from the opening. Anchor its top inside the slot aperture, not below the radio's outside edge. Draw the lower shell behind the exposed sheet and the slot's front lip above it. No strip of plastic may separate the opening from the paper. Use the same slot geometry for the sheet origin and animation clipping; the moving sheet must never paint over the controls above the opening. Source menus stay above the printer layers.
 
+Keep that connection sharp: a solid slot edge with a narrow contact line and clearly defined paper sides. Do not apply a blurred inset shadow to the top of the sheet or a drop-shadow filter to the combined radio/paper surface. Paper texture and the lower curl remain subtle; any shell depth is drawn behind the paper rather than diffused across the opening.
+
 A receipt contains a printed masthead, result kind, actual result language, a brief result preview and source/scope or coverage information. Put Copy / Save / Expand in a small, always-accessible action row below the torn paper edge, visually separate from the print. Source references on paper remain clickable. Printed text uses dark ink with strong contrast; texture must not obscure characters. Result kinds remain distinct:
 
 | Workflow | Receipt | Expanded view | Save behavior |
@@ -85,7 +87,7 @@ Errors name the failing source stage and offer existing recovery actions. No cap
 
 ## Motion, placement and input
 
-- On a newly ready result, use one brief paper-feed reveal, approximately 300–450 ms. The sheet moves down from inside the slot through a clip at the aperture; only the exposed portion is visible. Content does not type out character by character. No sound, forced delay or extra provider request.
+- On a newly ready result, feed the paper steadily over approximately 1.8 seconds, following the user's request for a slower movement. Use constant speed instead of an initial ease-out burst. The sheet moves down from inside the slot through a clip at the aperture; only the exposed portion is visible. Expand makes the full result available immediately during the motion. Content does not type out character by character. No sound, extra processing delay or extra provider request.
 - Reduce Motion presents the result immediately. Reopening Library, expanding/collapsing or revealing an existing receipt does not replay the printing animation.
 - Size the combined radio and paper against `NSScreen.visibleFrame`. Preserve the original edge anchor; clamp the presentation frame without overwriting the stored anchor just because paper appeared.
 - Normal paper height is content-dependent, capped around 320 points including the printed masthead and footer; reserve about 40 additional points for the external action row. The body preview shows at most about five printed lines. Calculate available paper height after reserving the action row. If the paper does not fit, reduce the preview body while retaining result kind/scope, status and Expand. With under approximately 170 points available for paper, use a compact result strip rather than tiny text. If even the strip and actions cannot fit, keep an Open result control on the display. No controls or paper may extend behind the Dock or menu bar.

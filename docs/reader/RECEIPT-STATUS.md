@@ -10,6 +10,8 @@ The proposed [design](../superpowers/specs/2026-10-31-radio-reader-receipt-desig
 
 The first review requested a more realistic receipt. Revised the mockup with a narrower thermal-paper strip, printed monospace text and centered masthead, subtle grain/edge shading, an irregular tear and Copy/Save/Expand below the paper. The next review identified that the paper appeared below the radio instead of emerging from its hole. Corrected the sheet origin, shell/slot stacking and animation clip. Full-result layout and existing backend scope remain unchanged. Overall design approval is still pending.
 
+Latest review: movement was too fast and the paper/slot connection looked blurred. Changed the feed from 0.42-second rapid ease-out to a steady 1.8-second motion. Removed combined-surface/paper drop-shadow filters and the paper's broad upper inset shadow; the slot uses sharp contact lines and paper has defined sides. Native implementation is still awaiting overall design approval.
+
 ## Discovery and preview evidence
 
 - Inspected existing radio/materials/placement and Reader, Book, Library and Translation presentation paths.
@@ -20,6 +22,7 @@ The first review requested a more realistic receipt. Revised the mockup with a n
 - The short-receipt choice is approved; the overall written design remains proposed. Preserve these distinct approval states.
 - The thermal-paper revision is `radio-receipt-thermal-v1.html` in the local companion, with the versioned prototype updated to match. Inspected the English article and compact Chinese translation in the browser; the printed area is distinct from its controls.
 - Current companion revision: `radio-receipt-slot-v1.html`. Before correction, the sheet started below the opening and the casing covered a 7-pixel band below it; both browser attachment checks failed. After correction, the sheet starts at the aperture, remains visible immediately below its lip, and is clipped at the aperture during the feed animation. Layer ordering and source-menu visibility pass. Added a preview-only Replay paper feed control; it makes no AI request.
+- Latest companion revision: `radio-receipt-motion-v2.html`. Browser inspection confirms 1.8-second linear motion, changing sheet position inside the slot clip, and no combined/paper drop-shadow filters or upper paper inset shadow. The browser preview remains separate from the running native app.
 
 ## Next action
 
