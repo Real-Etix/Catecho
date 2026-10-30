@@ -10,12 +10,14 @@ struct ReaderBookView: View {
     var externalBusy = false
     var onSummarizeSelection: (() -> Void)? = nil
     var onSummarizeBook: (() -> Void)? = nil
+    var onAskSelection: (() -> Void)? = nil
+    var onAskBook: (() -> Void)? = nil
     @MainActor func summarizeSelectionIfAvailable() {
-        guard !externalBusy, !model.isBusy else { return }
+        guard !externalBusy, !model.isBusy, !model.questions.hasPendingWork else { return }
         if let onSummarizeSelection { onSummarizeSelection() } else { model.summarizeSelection() }
     }
     @MainActor func summarizeBookIfAvailable() {
-        guard !externalBusy, !model.isBusy else { return }
+        guard !externalBusy, !model.isBusy, !model.questions.hasPendingWork else { return }
         if let onSummarizeBook { onSummarizeBook() } else { model.summarizeBook() }
     }
     @State private var firstPage = "1"
@@ -34,20 +36,25 @@ struct ReaderBookView: View {
                     .accessibilityLabel("Close reader").keyboardShortcut(.escape, modifiers: [])
             }
             HStack {
-                Button("Book…", action: onChoose).disabled(model.isBusy || externalBusy)
+                Button("Book…", action: onChoose).disabled(model.isBusy || model.questions.isBusy || externalBusy)
                 Spacer()
                 Picker("Output", selection: Binding(get: { model.language }, set: { model.changeLanguage($0) })) {
                     Text("Source language").tag("source"); Text("English").tag("en")
                     Text("简体中文").tag("zh-Hans"); Text("繁體中文").tag("zh-Hant")
-                }.frame(width: 230).disabled(model.isImporting)
+                }.frame(width: 230).disabled(model.isBusy || model.questions.isBusy || externalBusy)
             }
-            if externalBusy { Text("Finish or cancel the current reading before summarizing a book.").font(.system(size: 12)) }
+            Picker("Book mode", selection: Binding(get: { model.pane }, set: { model.selectPane($0) })) {
+                Text("Summary").tag(ReaderBookModel.Pane.summary)
+                Text("Ask").tag(ReaderBookModel.Pane.ask)
+            }.pickerStyle(.segmented).disabled(model.isBusy || model.questions.isBusy)
+            if externalBusy { Text("Finish or cancel the current reading before starting book work.").font(.system(size: 12)) }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     if let document = model.document {
                         Text(document.title).font(.system(size: 22, weight: .semibold, design: .serif)).fixedSize(horizontal: false, vertical: true)
                         coverage(document)
                         scope(document)
+                        if model.pane == .summary {
                         if let whole = model.bookPlan {
                             Text("Whole book: \(document.sources.count) extracted passages · up to \(whole.estimatedRequests) AI requests").font(.system(size: 11))
                         }
@@ -56,26 +63,30 @@ struct ReaderBookView: View {
                             Text("Selected: \(model.selectionTitle) · \(model.selectedSources.count) extracted passages · up to \(estimate) AI request\(estimate == 1 ? "" : "s")")
                                 .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
                         } else if let error = model.preflightError { Text(error).font(.system(size: 12)) }
+                        }
+                        if model.pane == .ask {
+                            ReaderBookQuestionView(model: model.questions, document: document, selectionTitle: model.selectionTitle)
+                        }
                     }
-                    if model.isBusy {
+                    if model.isBusy && (model.isImporting || model.pane == .summary) {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack { ProgressView().controlSize(.small); Text(model.isImporting ? "Extracting local text…" : model.progress?.stage ?? "Preparing summary…").font(.system(size: 13)); Spacer(); Button("Cancel") { model.cancel() } }
                             if let progress = model.progress { Text("\(progress.completedRequests) of up to \(progress.estimatedRequests) requests").font(.system(size: 12)) }
-                            Text(model.isImporting ? "Local extraction only. AI starts when you choose Summarize." : "Only the selected extracted text and section notes are sent to Codex.").font(.system(size: 12))
+                            Text(model.isImporting ? "Local extraction only. AI starts when you choose Summarize or Ask." : "Only the selected extracted text and section notes are sent to Codex.").font(.system(size: 12))
                         }.padding(10).background(Color(red: 0.86, green: 0.89, blue: 0.80), in: RoundedRectangle(cornerRadius: 6))
                     }
-                    if let error = model.error {
+                    if let error = model.error, model.pane == .summary || model.document == nil {
                         VStack(alignment: .leading, spacing: 7) {
                             Text(error).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
-                            if model.document != nil { Button("Retry summary", action: summarizeSelectionIfAvailable).disabled(model.isBusy || externalBusy) }
+                            if model.document != nil { Button("Retry summary", action: summarizeSelectionIfAvailable).disabled(model.isBusy || model.questions.isBusy || externalBusy) }
                             else { Button("Choose book again…", action: onChoose) }
                         }
                     }
-                    if let result = model.result, let document = model.document {
+                    if let result = model.result, let document = model.document, model.pane == .summary {
                         resultView(result, document: document)
                     } else if model.document == nil && !model.isBusy && model.error == nil {
                         Text("Make room for a book.").font(.system(size: 25, design: .serif)).padding(.top, 24)
-                        Text("Choose a PDF or EPUB, inspect its extracted text, then summarize a chapter, page range, or book.").font(.system(size: 14)).lineSpacing(4)
+                        Text("Choose a PDF or EPUB, inspect its extracted text, then summarize or ask about a chapter, page range, or book.").font(.system(size: 14)).lineSpacing(4)
                         Text("Import is local. Summarize and Save are separate choices. Image-only pages, diagrams and formulas may have no readable text.").font(.system(size: 12)).lineSpacing(3)
                     }
                     if model.document != nil {
@@ -96,13 +107,24 @@ struct ReaderBookView: View {
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8).textSelection(.enabled)
             }
             Divider()
+            if model.pane == .summary {
             if let feedback = library.feedback(for: model) { Text(feedback).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true) }
             HStack {
-                if model.result != nil { Button("Save") { library.save(book: model) }.keyboardShortcut("s", modifiers: .command).disabled(library.isBusy || model.isBusy || externalBusy) }
+                if model.result != nil { Button("Save") { library.save(book: model) }.keyboardShortcut("s", modifiers: .command).disabled(library.isBusy || model.isBusy || model.questions.isBusy || externalBusy) }
                 Spacer()
-                Button(model.result?.isComplete == false && !model.restoredPartial ? "Retry selection" : "Summarize selection", action: summarizeSelectionIfAvailable).disabled(model.isBusy || externalBusy || model.estimate == nil)
-                Button("Summarize book", action: summarizeBookIfAvailable).disabled(model.isBusy || externalBusy || model.bookPlan == nil)
+                Button(model.result?.isComplete == false && !model.restoredPartial ? "Retry selection" : "Summarize selection", action: summarizeSelectionIfAvailable).disabled(model.isBusy || model.questions.isBusy || externalBusy || model.estimate == nil)
+                Button("Summarize book", action: summarizeBookIfAvailable).disabled(model.isBusy || model.questions.isBusy || externalBusy || model.bookPlan == nil)
             }.controlSize(.small)
+            } else {
+                ReaderBookQuestionActions(model: model.questions, externalBusy: externalBusy || model.isBusy || model.hasPendingSummaryWork,
+                    onAskSelection: {
+                        guard !externalBusy, !model.isBusy, !model.hasPendingSummaryWork else { return }
+                        if let onAskSelection { onAskSelection() } else { model.questions.ask() }
+                    }, onAskBook: {
+                        guard !externalBusy, !model.hasPendingWork, !model.isBusy else { return }
+                        if let onAskBook { onAskBook() } else { model.selectBook(); model.questions.ask() }
+                    })
+            }
         }.padding(20).frame(width: 470, height: 650)
             .foregroundStyle(Color.radioInk).background(Color.radioCream)
             .tint(Color(red: 0.27, green: 0.36, blue: 0.25)).preferredColorScheme(.light)
@@ -132,7 +154,7 @@ struct ReaderBookView: View {
             }, set: { if $0 == 0 { model.selectBook() } else { model.selectSection($0) } })) {
                 Text("Whole book").tag(0)
                 ForEach(document.sections) { section in Text(section.title).tag(section.id) }
-            }.disabled(model.isImporting)
+            }.disabled(model.isBusy || model.questions.isBusy || externalBusy)
         } else {
             HStack {
                 Text("Physical pages").font(.system(size: 12))
@@ -141,7 +163,7 @@ struct ReaderBookView: View {
                 TextField("Last", text: $lastPage).frame(width: 42).accessibilityLabel("Last physical page")
                 Button("Use range") { model.selectPages(first: Int(firstPage) ?? 0, last: Int(lastPage) ?? 0) }
                 Button("All") { model.selectBook(); firstPage = "1"; lastPage = String(document.units.count) }
-            }.textFieldStyle(.roundedBorder).controlSize(.small)
+            }.textFieldStyle(.roundedBorder).controlSize(.small).disabled(model.isBusy || model.questions.isBusy || externalBusy)
         }
     }
     @ViewBuilder private func resultView(_ result: ReaderBookResult, document: ReaderBookDocument) -> some View {

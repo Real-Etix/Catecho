@@ -36,7 +36,8 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
          libraryStore: (any ReaderLibraryStoring)? = nil,
          bookExtractor: (any ReaderBookExtracting)? = nil,
          bookProvider: (any ReaderBookGenerating)? = nil,
-         bookStore: (any ReaderBookStoring)? = nil) {
+         bookStore: (any ReaderBookStoring)? = nil,
+         questionProvider: (any ReaderBookQuestionGenerating)? = nil) {
         self.integrationEnabled = integrationEnabled
         self.syntheticCaptureEnabled = captureScreen != nil
         self.captureScreen = captureScreen ?? { try await ReaderNativeCapture.screenRegion() }
@@ -62,7 +63,12 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
         else if let path = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) {
             resolvedBookProvider = ReaderBookCodex(executableURL: URL(fileURLWithPath: path))
         } else { resolvedBookProvider = ReaderUnavailableBookProvider() }
-        book = ReaderBookModel(extractor: bookExtractor ?? ReaderBookImporter(executableURL: URL(fileURLWithPath: CommandLine.arguments[0])), provider: resolvedBookProvider)
+        let resolvedQuestionProvider: any ReaderBookQuestionGenerating
+        if let questionProvider { resolvedQuestionProvider = questionProvider }
+        else if let path = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) {
+            resolvedQuestionProvider = ReaderBookQuestionCodex(executableURL: URL(fileURLWithPath: path))
+        } else { resolvedQuestionProvider = ReaderUnavailableQuestionProvider() }
+        book = ReaderBookModel(extractor: bookExtractor ?? ReaderBookImporter(executableURL: URL(fileURLWithPath: CommandLine.arguments[0])), provider: resolvedBookProvider, questionProvider: resolvedQuestionProvider)
         super.init()
         guard integrationEnabled else { return }
         remember(NSWorkspace.shared.frontmostApplication)
@@ -92,38 +98,50 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
                 onRetry: { [weak self] in self?.retryReading() },
                 onSummarizeSelection: { [weak self] in self?.summarizeBookSelection() },
                 onSummarizeBook: { [weak self] in self?.summarizeWholeBook() },
+                onAskSelection: { [weak self] in self?.askBookSelection() },
+                onAskBook: { [weak self] in self?.askWholeBook() },
                 onOpenBook: { [weak self] item in self?.openSavedBook(item) ?? false }))
             panel.center(); self.panel = panel
         }
         panel?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
     }
     func hide() { library.dismiss(); books.dismiss(); panel?.orderOut(nil) }
-    var isBookBusy: Bool { book.isBusy }
+    var isBookBusy: Bool { book.isBusy || book.hasPendingWork }
+    var hasPendingCaptureWork: Bool { captureWork.hasPendingWork }
+    private var canStartBookWork: Bool {
+        !captureWork.isShuttingDown && !capturing && !captureWork.hasPendingWork && !model.isBusy && !model.hasPendingWork && !isBookBusy
+    }
+    func askBookSelection() {
+        guard canStartBookWork else { return }; book.questions.ask()
+    }
+    func askWholeBook() {
+        guard canStartBookWork, book.questions.bookPlan != nil else { return }; book.selectBook(); book.questions.ask()
+    }
     func readBook() {
-        guard integrationEnabled, !captureWork.isShuttingDown, !model.isBusy, !capturing, !book.isBusy else { return }
+        guard integrationEnabled, canStartBookWork else { return }
         book.importBook(ReaderBookInput.choose())
     }
     func nextCapture() { next() }
     func retryReading() {
-        guard !captureWork.isShuttingDown, !book.isBusy, !capturing, !model.isBusy else { return }
+        guard !captureWork.isShuttingDown, !isBookBusy, !capturing, !model.isBusy else { return }
         model.retry()
     }
     func summarizeBookSelection() {
-        guard !captureWork.isShuttingDown, !capturing, !model.isBusy, !book.isBusy else { return }
+        guard canStartBookWork else { return }
         book.summarizeSelection()
     }
     func summarizeWholeBook() {
-        guard !captureWork.isShuttingDown, !capturing, !model.isBusy, !book.isBusy else { return }
+        guard canStartBookWork else { return }
         book.summarizeBook()
     }
     @discardableResult func openSavedBook(_ item: ReaderBookLibraryItem) -> Bool {
-        guard !captureWork.isShuttingDown, !capturing, !model.isBusy, !book.isBusy, !books.isBusy else { return false }
+        guard canStartBookWork, !books.isBusy else { return false }
         return books.open(item, book: book)
     }
     var isKey: Bool { panel?.isKeyWindow == true }
     private func prepareCapture() { cancel(); library.dismiss(); model.notice = nil }
     func readSelection() {
-        guard integrationEnabled, !book.isBusy, !captureWork.isShuttingDown else { return }
+        guard integrationEnabled, !isBookBusy, !captureWork.isShuttingDown else { return }
         prepareCapture()
         remember(NSWorkspace.shared.frontmostApplication)
         do { let capture = try ReaderNativeCapture.selection(pid: lastExternalPID); model.accept(capture) }
@@ -131,18 +149,18 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
         show()
     }
     func readClipboard() {
-        guard integrationEnabled, !book.isBusy, !captureWork.isShuttingDown else { return }
+        guard integrationEnabled, !isBookBusy, !captureWork.isShuttingDown else { return }
         prepareCapture()
         do { model.accept(try ReaderNativeCapture.clipboard()) }
         catch { model.showError(error.localizedDescription) }
         show()
     }
     func readVideo() {
-        guard integrationEnabled, !book.isBusy, !captureWork.isShuttingDown, !model.isBusy, let value = ReaderMediaInput.videoLink() else { return }
+        guard integrationEnabled, !isBookBusy, !captureWork.isShuttingDown, !model.isBusy, let value = ReaderMediaInput.videoLink() else { return }
         startMedia(ReaderMediaRequest(schemaVersion: 1, kind: "url", value: value))
     }
     func readMediaFile() {
-        guard integrationEnabled, !book.isBusy, !captureWork.isShuttingDown, !model.isBusy, let url = ReaderMediaInput.localFile() else { return }
+        guard integrationEnabled, !isBookBusy, !captureWork.isShuttingDown, !model.isBusy, let url = ReaderMediaInput.localFile() else { return }
         startMedia(ReaderMediaRequest(schemaVersion: 1, kind: "file", value: url.path))
     }
     private func startMedia(_ request: ReaderMediaRequest) {
@@ -154,7 +172,7 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
         show()
     }
     func readScreen() {
-        guard (integrationEnabled || syntheticCaptureEnabled), !book.isBusy, !captureWork.isShuttingDown else { return }
+        guard (integrationEnabled || syntheticCaptureEnabled), !isBookBusy, !captureWork.isShuttingDown else { return }
         prepareCapture(); panel?.orderOut(nil)
         capturing = true
         let id = captureID
@@ -174,7 +192,7 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
     }
     func cancel() { captureID = UUID(); captureWork.cancel(); capturing = false; model.cancel() }
     private func pollInbox() {
-        guard let inbox, !book.isBusy, !captureWork.isShuttingDown else { return }
+        guard let inbox, !isBookBusy, !captureWork.isShuttingDown else { return }
         do {
             model.pendingCount = try inbox.pendingCount()
             if inboxArrival.observe(model.pendingCount) { pendingArrivalReveal = true }
@@ -186,7 +204,7 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
         } catch { model.notice = "A browser capture could not be opened: \(error.localizedDescription)" }
     }
     private func next() {
-        guard let inbox, !book.isBusy, !captureWork.isShuttingDown, !model.isBusy && !capturing else { return }
+        guard let inbox, !isBookBusy, !captureWork.isShuttingDown, !model.isBusy && !capturing else { return }
         do {
             if let capture = try inbox.dequeue() { model.accept(capture); show() }
             model.pendingCount = try inbox.pendingCount()

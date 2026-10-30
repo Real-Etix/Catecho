@@ -14,6 +14,16 @@ import Combine
     @Published private(set) var documentRevision = UUID()
     var documentIdentity: String { documentID }
     @Published private(set) var restoredPartial = false
+    enum Pane: String { case summary, ask }
+    @Published private(set) var pane: Pane = .summary
+    let questions: ReaderBookQuestionModel
+    var hasPendingSummaryWork: Bool { work.hasPendingWork }
+    private var questionChanges: AnyCancellable?
+    var hasPendingWork: Bool { work.hasPendingWork || questions.hasPendingWork }
+    func selectPane(_ value: Pane) { pane = value }
+    private func configureQuestions() {
+        questions.configure(document: document, unitIDs: selectedUnitIDs, language: language, sessionID: documentRevision)
+    }
     private let extractor: any ReaderBookExtracting
     private let summarizer: ReaderBookSummarizer
     private let work = ReaderOwnedWork()
@@ -24,12 +34,15 @@ import Combine
     @Published private(set) var preflightError: String?
     private(set) var bookPlan: ReaderBookPlan?
     private(set) var bookPreflightError: String?
-    init(extractor: any ReaderBookExtracting, provider: any ReaderBookGenerating) {
+    init(extractor: any ReaderBookExtracting, provider: any ReaderBookGenerating, questionProvider: (any ReaderBookQuestionGenerating)? = nil) {
+        questions = ReaderBookQuestionModel(provider: questionProvider ?? ReaderUnavailableQuestionProvider())
         self.extractor = extractor; summarizer = ReaderBookSummarizer(provider: provider)
+        questionChanges = questions.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
     }
     var estimate: Int? { plan?.estimatedRequests }
     private func refreshDocumentPlan() {
-        documentRevision = UUID()
+        documentRevision = UUID(); pane = .summary
+        defer { configureQuestions() }
         guard let document else { documentID = ""; plan = nil; bookPlan = nil; preflightError = nil; bookPreflightError = nil; return }
         documentID = document.id
         do { bookPlan = try ReaderBookPlan.make(validDocument: document, documentID: documentID, unitIDs: document.units.map(\.id)); bookPreflightError = nil }
@@ -37,6 +50,7 @@ import Combine
         refreshSelectionPlan()
     }
     private func refreshSelectionPlan() {
+        defer { configureQuestions() }
         guard let document else { return }
         do { plan = try ReaderBookPlan.make(validDocument: document, documentID: documentID, unitIDs: selectedUnitIDs); preflightError = nil }
         catch { plan = nil; preflightError = Self.message(error) }
@@ -57,7 +71,7 @@ import Combine
     }
     // The selected URL exists only in this owned extraction closure, never in the model/store.
     func importBook(_ url: URL?) {
-        guard let url, !work.isShuttingDown, !isBusy else { return }
+        guard let url, !work.isShuttingDown, !isBusy, !questions.hasPendingWork else { return }
         cancel(); document = nil; result = nil; selectedUnitIDs = []; error = nil; progress = nil
         refreshDocumentPlan(); freshSession = true; restoredPartial = false; isBusy = true; isImporting = true
         let id = revision, extractor = extractor
@@ -89,12 +103,12 @@ import Combine
     }
     func changeLanguage(_ value: String) {
         guard !work.isShuttingDown, value != language, (try? ReaderBookEncoding.validateLanguage(value)) != nil else { return }
-        cancel(); language = value; result = nil; progress = nil; error = nil; freshSession = true; restoredPartial = false
+        cancel(); language = value; configureQuestions(); result = nil; progress = nil; error = nil; freshSession = true; restoredPartial = false
     }
-    func summarizeBook() { guard !isBusy else { return }; selectBook(); summarizeSelection() }
+    func summarizeBook() { guard !isBusy, !questions.hasPendingWork else { return }; selectBook(); summarizeSelection() }
     // Retry is this same explicit action; only compatible in-memory chunks are reused.
     func summarizeSelection() {
-        guard !work.isShuttingDown, !isBusy, let document else { return }
+        guard !work.isShuttingDown, !isBusy, !questions.hasPendingWork, let document else { return }
         guard let plan else { error = preflightError; return }
         revision = UUID(); let id = revision, ids = selectedUnitIDs, language = language
         let summarizer = summarizer, reset = freshSession
@@ -129,7 +143,7 @@ import Combine
     }
     func restore(document: ReaderBookDocument, result: ReaderBookResult) throws {
         let document = try document.validated(), result = try result.validated(document: document)
-        guard !work.isShuttingDown, !isBusy else { throw ReaderError("Finish or cancel the current book first.") }
+        guard !work.isShuttingDown, !isBusy, !questions.hasPendingWork else { throw ReaderError("Finish or cancel the current book first.") }
         cancel(); self.document = document; self.result = result; selectedUnitIDs = result.unitIDs; language = result.language; refreshDocumentPlan()
         error = nil; progress = nil; freshSession = true; restoredPartial = !result.isComplete
     }
@@ -140,8 +154,8 @@ import Combine
         active = task
         work.start { await task.value }
     }
-    func beginShutdown() { work.beginShutdown(); cancel() }
-    func shutdown() async { beginShutdown(); await work.shutdown(); await active?.value }
+    func beginShutdown() { questions.beginShutdown(); work.beginShutdown(); cancel() }
+    func shutdown() async { beginShutdown(); async let questionWork: Void = questions.shutdown(); await work.shutdown(); await active?.value; await questionWork }
     static func message(_ error: Error) -> String {
         if let error = error as? ReaderBookError { return error.localizedDescription }
         return (error as? ReaderError)?.message ?? "The book could not finish. Try again."

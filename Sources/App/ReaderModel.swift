@@ -64,6 +64,7 @@ import Combine
             }
         }
     }
+    var hasPendingWork: Bool { work.hasPendingWork }
     var canRetry: Bool { document != nil || mediaRetry != nil }
     func retry() {
         if document == nil, let (request, reader) = mediaRetry { readMedia(request, using: reader); return }
@@ -136,6 +137,7 @@ struct ReaderInboxArrival {
 @MainActor final class ReaderOwnedWork {
     private var tasks: [UUID: Task<Void, Never>] = [:]
     private(set) var isShuttingDown = false
+    var hasPendingWork: Bool { !tasks.isEmpty }
     func start(_ operation: @escaping @MainActor () async -> Void) {
         guard !isShuttingDown else { return }
         let id = UUID()

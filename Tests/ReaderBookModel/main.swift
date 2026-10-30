@@ -275,7 +275,10 @@ actor PendingBookCapture {
         controller.summarizeBookSelection(); controller.summarizeWholeBook()
         precondition(!controller.book.isBusy && controller.book.selectedUnitIDs == [2], "Book actions must reject an outstanding selector before changing scope or starting inference")
         let calls = await provider.count(); precondition(calls == 0)
-        controller.cancel(); await capture.finish()
+        controller.cancel()
+        precondition(!controller.openSavedBook(saved), "Open must reject cancelled capture cleanup still in progress")
+        await capture.finish()
+        await until { !controller.hasPendingCaptureWork }
         precondition(controller.openSavedBook(saved), "Open is admitted after explicit capture cancellation")
         precondition(controller.book.selectedUnitIDs == [1] && controller.book.result?.overview?.tldr == "Saved search")
         await controller.shutdown()

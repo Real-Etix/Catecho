@@ -90,27 +90,33 @@ extension ReaderBookPreview {
         }
         print("Rendered synthetic books: import, selection, progress, complete/partial, errors, saved and Library; no account, inbox or preferences")
     }
-    @MainActor static func run() {
+    @MainActor static func run(questions: Bool = false) {
         do {
             let directory = try generateFixtures()
             let controller = ReaderController(provider: nil, integrationEnabled: false,
-                bookExtractor: ReaderPreviewBookExtractor(allowedRoot: directory), bookProvider: ReaderPreviewBookProvider())
+                bookExtractor: ReaderPreviewBookExtractor(allowedRoot: directory), bookProvider: ReaderPreviewBookProvider(),
+                questionProvider: questions ? ReaderPreviewQuestionProvider() : nil)
             let app = NSApplication.shared
             app.setActivationPolicy(.regular)
             let delegate = ReaderBooksPreviewDelegate(controller: controller)
             app.delegate = delegate
             ReaderMediaInput.ensureEditingMenu()
             let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 470, height: 650), styleMask: [.titled, .closable], backing: .buffered, defer: false)
-            window.title = "Catecho Books · Synthetic preview"
+            window.title = questions ? "Catecho Ask · Synthetic preview" : "Catecho Books · Synthetic preview"
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: ReaderWorkspaceView(reader: controller.model, library: controller.library, book: controller.book, books: controller.books,
                 onBook: {
-                    guard !controller.book.isBusy, !controller.model.isBusy else { return }
+                    guard !controller.isBookBusy, !controller.model.isBusy, !controller.model.hasPendingWork, !controller.hasPendingCaptureWork else { return }
                     controller.book.importBook(ReaderBookInput.choose(directory: directory))
                 }, onClose: { window.orderOut(nil) }, onRetry: { controller.retryReading() },
                 onSummarizeSelection: { controller.summarizeBookSelection() }, onSummarizeBook: { controller.summarizeWholeBook() },
+                onAskSelection: { controller.askBookSelection() }, onAskBook: { controller.askWholeBook() },
                 onOpenBook: { controller.openSavedBook($0) }, showingBook: true))
             window.center(); window.makeKeyAndOrderFront(nil); app.activate(ignoringOtherApps: true)
+            if questions {
+                controller.book.selectPane(.ask)
+                print("Ask fixtures: type PREVIEW_FAIL_ONCE for a one-time error, PREVIEW_SLOW for a 6.5-second cancellation pause, PREVIEW_INSUFFICIENT or PREVIEW_CHINESE. Markers are synthetic-provider-only. Import a generated PDF/EPUB, then choose Ask.")
+            }
             print("Synthetic fixtures: \(directory.path). Partial-Retry fails once on section 2; Slow-Cancel pauses before section 2.")
             withExtendedLifetime((window, controller, delegate)) { app.run() }
         } catch { print("Synthetic preview fixtures could not be created.") }

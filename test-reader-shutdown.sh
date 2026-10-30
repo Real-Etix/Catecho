@@ -6,7 +6,7 @@ python3 - "$RADIO_BUILD_DIR/reader-shutdown-tests" <<'PY'
 import os, pathlib, shutil, signal, subprocess, sys, tempfile, time
 with tempfile.TemporaryDirectory(prefix='catecho-shutdown-fixture-') as directory:
     root = pathlib.Path(directory)
-    for kind in ('cli', 'capture', 'ocr', 'media', 'book', 'extract'):
+    for kind in ('cli', 'capture', 'ocr', 'media', 'book', 'extract', 'question'):
         script = root / ('fake-' + kind)
         script.write_text('''#!/usr/bin/python3
 import os, pathlib, signal, subprocess, time
@@ -31,7 +31,7 @@ while True: time.sleep(1)
         result = subprocess.run([sys.argv[1], str(root)], timeout=15, capture_output=True, text=True)
         print(result.stdout, end='')
         if result.returncode: raise AssertionError(result.stderr)
-        for trace in list(root.glob('cli-[0-9]*')) + list(root.glob('capture-[0-9]*')) + list(root.glob('ocr-[0-9]*')) + list(root.glob('media-[0-9]*')) + list(root.glob('book-[0-9]*')) + list(root.glob('extract-[0-9]*')):
+        for trace in list(root.glob('cli-[0-9]*')) + list(root.glob('capture-[0-9]*')) + list(root.glob('ocr-[0-9]*')) + list(root.glob('media-[0-9]*')) + list(root.glob('book-[0-9]*')) + list(root.glob('extract-[0-9]*')) + list(root.glob('question-[0-9]*')):
             pids, temp = trace.read_text().split('\n')
             for pid in map(int, pids.split()):
                 for _ in range(100):
@@ -46,9 +46,10 @@ while True: time.sleep(1)
         assert len(list(root.glob('media-[0-9]*'))) == 1
         assert len(list(root.glob('book-[0-9]*'))) == 2
         assert len(list(root.glob('extract-[0-9]*'))) == 2
+        assert len(list(root.glob('question-[0-9]*'))) == 2
         print('PASS after parent exit: launchers/descendants stopped and text/image directories removed')
     finally:
-        for trace in list(root.glob('cli-[0-9]*')) + list(root.glob('capture-[0-9]*')) + list(root.glob('ocr-[0-9]*')) + list(root.glob('media-[0-9]*')) + list(root.glob('book-[0-9]*')) + list(root.glob('extract-[0-9]*')):
+        for trace in list(root.glob('cli-[0-9]*')) + list(root.glob('capture-[0-9]*')) + list(root.glob('ocr-[0-9]*')) + list(root.glob('media-[0-9]*')) + list(root.glob('book-[0-9]*')) + list(root.glob('extract-[0-9]*')) + list(root.glob('question-[0-9]*')):
             for pid in map(int, trace.read_text().split('\n')[0].split()):
                 try: os.kill(pid, signal.SIGKILL)
                 except ProcessLookupError: pass

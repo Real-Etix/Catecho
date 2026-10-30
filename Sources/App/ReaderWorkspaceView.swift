@@ -17,24 +17,26 @@ struct ReaderWorkspaceView: View {
     var onRetry: (() -> Void)? = nil
     var onSummarizeSelection: (() -> Void)? = nil
     var onSummarizeBook: (() -> Void)? = nil
+    var onAskSelection: (() -> Void)? = nil
+    var onAskBook: (() -> Void)? = nil
     var onOpenBook: ((ReaderBookLibraryItem) -> Bool)? = nil
     @State var showingBook = false
     var body: some View {
         Group {
             if books.isPresented {
-                ReaderBookLibraryView(model: books, book: book, externalBusy: reader.isBusy,
+                ReaderBookLibraryView(model: books, book: book, externalBusy: reader.isBusy || reader.hasPendingWork,
                     onReader: { books.dismiss() }, onReadings: { books.dismiss(); library.show(); showingBook = false },
                     onOpen: { item in
                         if onOpenBook?(item) ?? false { showingBook = true }
                     }, onClose: onClose)
             } else if showingBook {
                 ReaderBookView(model: book, library: books, onChoose: onBook,
-                    onBack: { book.cancel(); showingBook = false }, onLibrary: { books.show() }, onClose: onClose, externalBusy: reader.isBusy, onSummarizeSelection: onSummarizeSelection, onSummarizeBook: onSummarizeBook)
+                    onBack: { book.cancel(); book.questions.cancel(); showingBook = false }, onLibrary: { books.show() }, onClose: onClose, externalBusy: reader.isBusy || reader.hasPendingWork, onSummarizeSelection: onSummarizeSelection, onSummarizeBook: onSummarizeBook, onAskSelection: onAskSelection, onAskBook: onAskBook)
             } else {
                 ReaderView(model: reader, library: library, onSelection: onSelection, onClipboard: onClipboard,
                     onScreen: onScreen, onVideo: onVideo, onMediaFile: onMediaFile, onNext: onNext,
                     onCancel: onCancel, onClose: onClose, onBook: { showingBook = true; onBook() },
-                    onBooksLibrary: { library.dismiss(); showingBook = true; books.show() }, externalBusy: book.isBusy, onRetry: onRetry)
+                    onBooksLibrary: { library.dismiss(); showingBook = true; books.show() }, externalBusy: book.isBusy || book.hasPendingWork, onRetry: onRetry)
             }
         }.onChange(of: reader.revision) { _, _ in
             if reader.isBusy { showingBook = false; books.dismiss() }

@@ -8,6 +8,13 @@ struct LittleRadioApp {
         if ReaderBookExtraction.runHelperIfRequested() { return }
         if ReaderTextRecognition.runHelperIfRequested() { return }
         let app = NSApplication.shared
+        if let index = CommandLine.arguments.firstIndex(of: "--render-questions"), CommandLine.arguments.count > index + 1 {
+            ReaderBookQuestionPreview.render(to: URL(fileURLWithPath: CommandLine.arguments[index + 1])) { view, url in
+                renderNative(view, to: url, size: CGSize(width: 470, height: 650))
+            }
+            return
+        }
+        if CommandLine.arguments.contains("--reader-questions-preview") { ReaderBookQuestionPreview.run(); return }
         if let index = CommandLine.arguments.firstIndex(of: "--render-books"), CommandLine.arguments.count > index + 1 {
             ReaderBookPreview.render(to: URL(fileURLWithPath: CommandLine.arguments[index + 1])) { view, url in
                 renderNative(view, to: url, size: CGSize(width: 470, height: 650))
