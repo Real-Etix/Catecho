@@ -9,6 +9,8 @@ import Combine
     private var mediaRetry: (ReaderMediaRequest, any ReaderMediaReading)?
     @Published private(set) var error: String?
     @Published private(set) var language = "source"
+    // The displayed result keeps the language captured when its request began.
+    @Published private(set) var resultLanguage: String?
     @Published var pendingCount = 0
     @Published var notice: String?
     private let provider: any ReaderSummarizing
@@ -22,7 +24,7 @@ import Combine
     func accept(_ capture: ReaderCapture) {
         guard !work.isShuttingDown else { return }
         cancel()
-        summary = nil; error = nil; mediaRetry = nil
+        summary = nil; resultLanguage = nil; error = nil; mediaRetry = nil
         do { document = try ReaderDocument(capture: capture); retry() }
         catch { document = nil; self.error = error.localizedDescription }
     }
@@ -37,14 +39,14 @@ import Combine
         guard !work.isShuttingDown else { throw ReaderError("The reader is closing.") }
         cancel()
         mediaRetry = nil; error = nil; notice = nil
-        self.document = document; self.summary = summary; self.language = language
+        self.document = document; self.summary = summary; self.language = language; self.resultLanguage = language
     }
     func cancel() {
         revision = UUID(); work.cancel(); isBusy = false; isPreparingMedia = false
     }
     func readMedia(_ request: ReaderMediaRequest, using reader: any ReaderMediaReading) {
         guard !work.isShuttingDown else { return }
-        cancel(); document = nil; summary = nil; error = nil; mediaRetry = nil
+        cancel(); document = nil; summary = nil; resultLanguage = nil; error = nil; mediaRetry = nil
         let validated: ReaderMediaRequest
         do { validated = try request.validated() }
         catch { self.error = error.localizedDescription; return }
@@ -60,7 +62,7 @@ import Combine
                 let result = try await provider.summarize(document: document, language: language)
                 try result.validate(document: document)
                 guard self.revision == id, !Task.isCancelled else { return }
-                self.summary = result; self.isBusy = false
+                self.summary = result; self.resultLanguage = language; self.isBusy = false
             } catch {
                 guard let self, self.revision == id, !Task.isCancelled else { return }
                 self.error = error.localizedDescription; self.isBusy = false; self.isPreparingMedia = false
@@ -72,14 +74,14 @@ import Combine
     func retry() {
         if document == nil, let (request, reader) = mediaRetry { readMedia(request, using: reader); return }
         guard !work.isShuttingDown, let document else { return }
-        cancel(); error = nil; summary = nil; isBusy = true
+        cancel(); error = nil; summary = nil; resultLanguage = nil; isBusy = true
         let id = revision, language = language, provider = provider
         work.start { [weak self] in
             do {
                 let result = try await provider.summarize(document: document, language: language)
                 try result.validate(document: document)
                 guard let self, self.revision == id, !Task.isCancelled else { return }
-                self.summary = result; self.isBusy = false
+                self.summary = result; self.resultLanguage = language; self.isBusy = false
             } catch {
                 guard let self, self.revision == id, !Task.isCancelled else { return }
                 self.error = error.localizedDescription; self.isBusy = false
@@ -88,13 +90,17 @@ import Combine
     }
     func beginShutdown() { work.beginShutdown(); cancel() }
     func shutdown() async { beginShutdown(); await work.shutdown() }
+    func stageLanguage(_ value: String) {
+        guard !work.isShuttingDown, ["source", "en", "zh-Hans", "zh-Hant"].contains(value) else { return }
+        language = value
+    }
     func changeLanguage(_ value: String) {
         guard ["source", "en", "zh-Hans", "zh-Hant"].contains(value), value != language else { return }
         language = value
         if canRetry { retry() }
     }
     func showError(_ message: String) {
-        cancel(); mediaRetry = nil; document = nil; summary = nil; error = message
+        cancel(); mediaRetry = nil; document = nil; summary = nil; resultLanguage = nil; error = message
     }
     var copyText: String {
         guard let summary else { return "" }
@@ -118,6 +124,7 @@ import Combine
             if state == "media-error" { model.document = nil; model.error = "Media transcription needs one-time setup. Run in Terminal:\n\n" + "bash '/Applications/Catecho.app/Contents/Resources/setup-reader-media.sh'" }
             if state == "media-result" { model.summary = ReaderSummary(tldr: "A finite edition leaves room to think.", points: [ReaderPoint(text: "A clear stopping point keeps reading finite.", sourceIDs: [1])]) }
         }
+        if model.summary != nil { model.resultLanguage = model.language }
         return model
     }
 }
