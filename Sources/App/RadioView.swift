@@ -3,20 +3,46 @@ import SwiftUI
 struct RadioView: View {
     @ObservedObject var model: RadioModel
     var previewLabel: String? = nil
+    var reader: ReaderRadioActions? = nil
+    var receiptProgress: CGFloat? = nil
+    private var readerMode: Bool { reader?.presentation.mode == .reader }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var angle = 0.0
     @State private var dragStart: Double?
     @State private var pendingAngle: Double?
     @State private var settling = false
     @State private var returnRequest = 0
-    private var active: Bool { model.isFetching && model.isExpanded && !model.settingsOpen }
+    private var active: Bool { model.isFetching && model.isExpanded && !model.settingsOpen && !readerMode }
     private var interacting: Bool { settling || dragStart != nil }
 
     var body: some View {
         Group {
+            if let reader {
+                ReaderObservedRadio(actions: reader, presentation: reader.presentation) { radioContent }
+            } else { radioContent }
+        }
+    }
+
+    private var radioContent: some View {
+        Group {
             if model.setupOpen { RadioSetupView(model: model) }
-            else { radioBody }
-        }.onChange(of: model.setupOpen) { _, _ in
+            else {
+                ZStack(alignment: .topLeading) {
+                    radioBody.frame(width: 374, height: 416, alignment: .top)
+                    if let reader {
+                        let layout = reader.layout
+                        Capsule().fill(Color.radioInk)
+                            .frame(width: layout.slot.width, height: layout.slot.height)
+                            .position(x: layout.slot.midX, y: layout.slot.midY)
+                            .opacity(readerMode && !model.settingsOpen && reader.presentation.receipt != nil ? 1 : 0)
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                        ReaderRadioAttachment(actions: reader, visible: readerMode && !model.settingsOpen, localize: model.language.readerText, feedProgress: receiptProgress)
+                    }
+                }.frame(width: 374, height: reader?.layout.presentationFrame.height ?? 416, alignment: .topLeading)
+            }
+        }.preferredColorScheme(.light)
+        .environment(\.locale, model.language.locale)
+        .onChange(of: model.setupOpen) { _, _ in
             angle = 0; dragStart = nil; pendingAngle = nil; settling = false
         }
     }
@@ -89,12 +115,12 @@ struct RadioView: View {
         VStack(spacing: 0) {
             HStack {
                 RadioSettingsButton(classic: model.isClassic, label: model.t("Radio settings")) { model.settingsOpen = true }
-                Button { model.onReader?() } label: { Image(systemName: "text.book.closed").font(.system(size: 12)).frame(width: 22, height: 22) }
-                    .help("Open Context Reader").accessibilityLabel("Open Context Reader")
+                if reader == nil { Button { model.onReader?() } label: { Image(systemName: "text.book.closed").font(.system(size: 12)).frame(width: 22, height: 22) }
+                    .help("Open Context Reader").accessibilityLabel("Open Context Reader") }
                 Spacer()
                 Text("CATECHO").font(.system(size: 8, weight: .medium, design: .monospaced)).tracking(2).opacity(0.6)
                     .frame(maxWidth: .infinity, minHeight: 24)
-                    .overlay { if previewLabel == nil { WindowDragHandle(hint: model.t("Drag to move Catecho")) { model.onWindowDragFinished?() } } }
+                    .overlay { if previewLabel == nil { WindowDragHandle(hint: model.t("Drag to move Catecho"), onStarted: { model.onWindowDragBegan?() }, onEnded: { model.onWindowDragEnded?() }) { model.onWindowDragFinished?() } } }
                     .help(model.t("Drag here to move the radio"))
                 Spacer()
                 Button { model.onTuck?() } label: {
@@ -109,16 +135,16 @@ struct RadioView: View {
             HStack(alignment: .center, spacing: 16) {
                 SpeakerGrille(classic: model.isClassic)
                 Spacer(minLength: 0)
-                RadioRoundButton(icon: "backward.end.fill", label: model.t(model.channel == .codex ? "Previous time view" : "Previous story"), classic: model.isClassic, disabled: model.channel != .codex && model.items.count < 2) { model.step(-1) }
-                RadioRoundButton(icon: "forward.end.fill", label: model.t(model.channel == .codex ? "Next time view" : "Next story"), classic: model.isClassic, disabled: model.channel != .codex && model.items.count < 2) { model.step(1) }
+                RadioRoundButton(icon: "backward.end.fill", label: model.t(model.channel == .codex ? "Previous time view" : "Previous story"), classic: model.isClassic, disabled: readerMode || (model.channel != .codex && model.items.count < 2)) { model.step(-1) }
+                RadioRoundButton(icon: "forward.end.fill", label: model.t(model.channel == .codex ? "Next time view" : "Next story"), classic: model.isClassic, disabled: readerMode || (model.channel != .codex && model.items.count < 2)) { model.step(1) }
                 Spacer(minLength: 0)
-                Button { model.cycleChannel() } label: {
+                Button { if !readerMode { model.cycleChannel() } } label: {
                     VStack(spacing: 4) {
                         TuningDial(classic: model.isClassic, active: active, channelIndex: model.channels.firstIndex(of: model.channel) ?? 0)
                         Text(model.t("CHANNEL")).font(.system(size: 8, weight: .medium, design: .monospaced)).tracking(1)
                     }
                 }
-                .buttonStyle(.plain).help(model.t("Next channel")).accessibilityLabel(model.t("Next channel") + ", " + model.channelTitle)
+                .buttonStyle(.plain).disabled(readerMode).opacity(readerMode ? 0.4 : 1).help(model.t("Next channel")).accessibilityLabel(model.t("Next channel") + ", " + model.channelTitle)
             }.frame(height: 80).padding(.horizontal, 5)
         }
         .padding(.horizontal, 18).padding(.bottom, 4).padding(.top, 6)
@@ -128,8 +154,21 @@ struct RadioView: View {
     }
 
     private var screen: some View {
-        Group {
-            if model.channel == .codex {
+        VStack(spacing: reader == nil ? 0 : 8) {
+            if let reader {
+                let selectedMode = reader.presentation.mode
+                HStack(spacing: 13) {
+                    ForEach([ReaderPresentationModel.Mode.feed, .reader], id: \.self) { mode in
+                        Button(model.language.readerText(mode == .feed ? "Feed" : "Reader")) { reader.setMode(mode) }
+                            .font(.system(size: 11, weight: selectedMode == mode ? .semibold : .regular))
+                            .underline(selectedMode == mode).accessibilityAddTraits(selectedMode == mode ? .isSelected : [])
+                    }
+                    Spacer(minLength: 0)
+                    Button { reader.controller.showLibrary() } label: { Label(model.language.readerText("Library"), systemImage: "archivebox").font(.system(size: 11)) }.keyboardShortcut("l", modifiers: .command)
+                }.buttonStyle(.plain).frame(height: 20)
+            }
+            if let reader, readerMode { ReaderRadioView(actions: reader, localize: model.language.readerText) }
+            else if model.channel == .codex {
                 CodexUsageView(monitor: model.codex, language: model.language, classic: model.isClassic, visible: model.isExpanded && !model.settingsOpen, showSettings: { model.settingsOpen = true })
             } else { editionScreen }
         }
@@ -239,4 +278,27 @@ struct RadioView: View {
         }
     }
 
+}
+
+/// Observes mode separately so the legacy feed-only RadioView initializer stays
+/// compatible. The whole root keeps one identity while geometry changes.
+struct ReaderRadioHost: View {
+    @ObservedObject var model: RadioModel
+    @ObservedObject var actions: ReaderRadioActions
+    @ObservedObject var presentation: ReaderPresentationModel
+    var receiptProgress: CGFloat? = nil
+    init(model: RadioModel, actions: ReaderRadioActions, receiptProgress: CGFloat? = nil) {
+        self.model = model; self.actions = actions; self.presentation = actions.presentation; self.receiptProgress = receiptProgress
+    }
+    var body: some View { RadioView(model: model, reader: actions, receiptProgress: receiptProgress).frame(width: 374, height: actions.layout.presentationFrame.height, alignment: .top) }
+}
+
+/// Observe the optional Reader dependencies without replacing RadioView or its
+/// turn/receipt state. A stored builder reevaluates the outer surface on either
+/// publication, including direct RadioView callers already mounted in Feed.
+private struct ReaderObservedRadio<Content: View>: View {
+    @ObservedObject var actions: ReaderRadioActions
+    @ObservedObject var presentation: ReaderPresentationModel
+    let content: () -> Content
+    var body: some View { content() }
 }

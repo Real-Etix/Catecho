@@ -39,6 +39,12 @@ enum RadioPlacement {
     static func antennaFrame(expanded: CGRect, visible: CGRect, left: Bool) -> CGRect {
         clamp(CGRect(x: left ? expanded.minX : expanded.maxX - 54, y: expanded.minY, width: 54, height: 126), visible: visible)
     }
+    /// The combined frame may already be clamped away from its saved anchor.
+    /// Commit only actual user movement, never the paper-induced displacement.
+    static func movedAntenna(anchor: CGRect, initialPresentation: CGRect, movedPresentation: CGRect, visible: CGRect) -> CGRect {
+        clamp(anchor.offsetBy(dx: movedPresentation.minX - initialPresentation.minX,
+                              dy: movedPresentation.minY - initialPresentation.minY), visible: visible)
+    }
     static func screenIndex(frame: CGRect, screens: [CGRect]) -> Int? {
         if let index = screens.firstIndex(where: { $0.contains(CGPoint(x: frame.midX, y: frame.midY)) }) { return index }
         return screens.indices.max { a, b in

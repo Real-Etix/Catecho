@@ -41,10 +41,11 @@ final class RadioModel: ObservableObject {
     @Published var botRoomReserved = false
     @Published var botOriginCorrection: CGFloat = 0
     @Published var botVerticalCorrection: CGFloat = 0
-    @Published var settingsOpen = false { didSet { syncCodex() } }
-    @Published private(set) var setupOpen = false { didSet { syncCodex() } }
+    @Published var settingsOpen = false { didSet { syncCodex(); onSurfaceChange?() } }
+    @Published private(set) var setupOpen = false { didSet { syncCodex(); onSurfaceChange?() } }
     @Published var cacheWarning: String?
     var onPlacementChange: (() -> Void)?
+    var onSurfaceChange: (() -> Void)?
     var onTuck: (() -> Void)?
     var onReveal: (() -> Void)?
     var onReader: (() -> Void)?
@@ -52,6 +53,8 @@ final class RadioModel: ObservableObject {
     var onBotDragBegan: (() -> Void)?
     var onBotDragEnded: (() -> Void)?
     var onWindowDragFinished: (() -> Void)?
+    var onWindowDragBegan: (() -> Void)?
+    var onWindowDragEnded: (() -> Void)?
     let codex: CodexMonitorModel
     private let defaults: UserDefaults
     private let cache: RadioCache

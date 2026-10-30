@@ -12,14 +12,21 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let model: RadioModel
     private var panel: RadioPanel!
     private var reader: ReaderController?
+    private var readerRadio: ReaderRadioActions?
+    private var radioHost: NSHostingView<ReaderRadioHost>?
+    private var readerObservation: AnyCancellable?
+    private var presentationAnchor: CGRect?
+    private var presentationFrame: CGRect?
     private var translationService: ReaderTranslationService?
     private var statusItem: NSStatusItem!
     private var clickMonitor: Any?
     private var localMonitor: Any?
+    private var menuTracking = false
     private var timer: Timer?
     private var resetNotifications: ResetNotifications?
     private var botRetraction: Task<Void, Never>?
     private var botDragging = false
+    private var radioDragging = false
     private var botShrinkPending = false
     private var previewObservation: AnyCancellable?
     private var screenID: NSNumber?
@@ -65,6 +72,11 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         screenID = NSScreen.main?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
         restorePlacement()
         model.onWindowDragFinished = { [weak self] in self?.windowDragFinished() }
+        model.onWindowDragBegan = { [weak self] in self?.radioDragging = true }
+        model.onWindowDragEnded = { [weak self] in
+            guard let self else { return }
+            self.radioDragging = false; self.position()
+        }
         model.onTuck = { [weak self] in self?.tuck() }
         model.onReveal = { [weak self] in self?.reveal() }
         model.onBotExpansion = { [weak self] in self?.setBotExpanded($0) }
@@ -75,7 +87,12 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if self.botShrinkPending { self.finishBotRetraction() }
         }
         model.onPlacementChange = { [weak self] in self?.resetPlacement() }
-        model.onLanguageChange = { [weak self] in self?.updateMenu() }
+        model.onLanguageChange = { [weak self] in
+            guard let self else { return }
+            self.updateMenu()
+            self.reader?.localize = self.model.language.readerText
+        }
+        model.onSurfaceChange = { [weak self] in self?.position() }
         if !smokeTesting && !CommandLine.arguments.contains(where: { $0.hasSuffix("-preview") }) {
             let notifications = ResetNotifications()
             resetNotifications = notifications
@@ -99,7 +116,13 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.position()
             }
         if !smokeTesting && !CommandLine.arguments.contains(where: { $0.hasSuffix("-preview") }) {
-            reader = ReaderController()
+            let controller = ReaderController()
+            reader = controller
+            readerRadio = ReaderRadioActions(controller: controller)
+            controller.localize = model.language.readerText
+            controller.requestReveal = { [weak self] in self?.reveal() }
+            controller.radioFrame = { [weak self] in self?.panel?.frame }
+            readerObservation = controller.presentation.objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.position() }
             let service = ReaderTranslationService { [weak self] selection in
                 guard let reader = self?.reader else { throw ReaderError("Catecho is not ready. Try again shortly.") }
                 try reader.submitTranslation(selection)
@@ -122,6 +145,7 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
             if event.keyCode == 53 {
+                if self?.menuTracking == true || NSApp.modalWindow != nil || NSApp.keyWindow?.attachedSheet != nil { return event }
                 if self?.reader?.isTranslationKey == true { self?.reader?.hideTranslation(); return nil }
                 if self?.reader?.isKey == true { self?.reader?.hide(); return nil }
                 if self?.model.codex.isChatPickerPresented == true { return event }
@@ -133,6 +157,8 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             return event
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(menuBeganTracking), name: NSMenu.didBeginTrackingNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(menuEndedTracking), name: NSMenu.didEndTrackingNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(panelBecameKey), name: NSWindow.didBecomeKeyNotification, object: panel)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil)
@@ -210,7 +236,9 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         position()
     }
     private func position() {
-        guard panel != nil else { return }
+        // Result/progress publications must not pull the panel back to its saved
+        // anchor while AppKit is tracking a header drag. Release commits first.
+        guard panel != nil, !radioDragging else { return }
         let visible = screen.visibleFrame
         let left = model.edge == "Left"
         let compact = anchor.frame(visible: visible)
@@ -223,8 +251,12 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let antenna = showsCodexPreview
             ? BotGeometry.anchorFrame(window: tucked, visible: visible, left: left)
             : RadioPlacement.antennaFrame(tucked: tucked, visible: visible, left: left, preview: false)
-        let frame = model.isExpanded ? RadioPlacement.expandedFrame(anchor: antenna, visible: visible, left: left) : tucked
+        let hasPaper = reader?.presentation.mode == .reader && reader?.presentation.receipt != nil && !model.settingsOpen && !model.setupOpen
+        let layout = ReaderReceiptLayout(anchor: antenna, visibleFrame: visible, left: left, hasReceipt: hasPaper)
+        readerRadio?.layout = layout
+        let frame = model.isExpanded ? layout.presentationFrame : tucked
         panel.setFrame(frame, display: true)
+        presentationAnchor = antenna; presentationFrame = frame
     }
     private var showsCodexPreview: Bool { model.codex.enabled && model.codex.showEdgePreview }
     private func windowDragFinished() {
@@ -236,7 +268,9 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let moved = RadioPlacement.clamp(panel.frame, visible: target.visibleFrame)
         panel.setFrame(moved, display: true)
         let antenna: CGRect
-        if model.isExpanded { antenna = RadioPlacement.antennaFrame(expanded: moved, visible: target.visibleFrame, left: model.edge == "Left") }
+        if model.isExpanded, let initial = presentationFrame, let original = presentationAnchor {
+            antenna = RadioPlacement.movedAntenna(anchor: original, initialPresentation: initial, movedPresentation: moved, visible: target.visibleFrame)
+        }
         else if showsCodexPreview {
             antenna = BotGeometry.anchorFrame(window: moved, visible: target.visibleFrame, left: model.edge == "Left",
                                              reservedCorrection: model.botRoomReserved ? model.botOriginCorrection : 0,
@@ -245,6 +279,7 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         else { antenna = RadioPlacement.antennaFrame(tucked: moved, visible: target.visibleFrame, left: model.edge == "Left", preview: false) }
         anchor = AntennaAnchor(frame: antenna, visible: target.visibleFrame)
         savePlacement()
+        position()
     }
     func reveal() {
         guard panel != nil else { return }
@@ -255,21 +290,33 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         resetBot()
         model.isExpanded = true
-        let host = NSHostingView(rootView: RadioView(model: model))
-        host.sizingOptions = [] // The controller owns this borderless window's frame.
-        panel.contentView = host
+        // A completion may request reveal while paper is already feeding.
+        // Keep the mounted host and its motion state in that case.
+        if let readerRadio {
+            if radioHost == nil || panel.contentView !== radioHost {
+                let host = NSHostingView(rootView: ReaderRadioHost(model: model, actions: readerRadio))
+                host.sizingOptions = []
+                radioHost = host; panel.contentView = host
+            }
+        } else if !(panel.contentView is NSHostingView<RadioView>) {
+            let host = NSHostingView(rootView: RadioView(model: model))
+            host.sizingOptions = []
+            panel.contentView = host
+        }
         position()
         panel.makeKeyAndOrderFront(nil)
         if !smokeTesting { model.refreshIfNeeded() }
     }
     func tuck() {
         guard panel != nil else { return }
+        radioDragging = false
         resetBot()
         model.settingsOpen = false
         model.isExpanded = false
         let host = NSHostingView(rootView: EdgeTab(model: model))
         host.sizingOptions = []
         panel.contentView = host
+        radioHost = nil
         position()
         panel.orderFrontRegardless()
     }
@@ -326,6 +373,8 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         resetPlacement()
     }
+    @objc private func menuBeganTracking(_ notification: Notification) { menuTracking = true }
+    @objc private func menuEndedTracking(_ notification: Notification) { menuTracking = false }
     @objc private func screensChanged() { position() }
     @objc private func didWake() { model.refreshIfNeeded(); position() }
     @objc private func quit() { NSApp.terminate(nil) }
@@ -348,6 +397,7 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         timer?.invalidate()
         botRetraction?.cancel()
         previewObservation?.cancel()
+        readerObservation?.cancel()
         NotificationCenter.default.removeObserver(self)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
     }
