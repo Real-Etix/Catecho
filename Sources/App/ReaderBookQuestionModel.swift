@@ -154,7 +154,7 @@ struct ReaderUnavailableQuestionProvider: ReaderBookQuestionGenerating {
             lines.append(note.answer)
             lines += note.points.map { $0.text + " [" + $0.sourceIDs.map(String.init).joined(separator: ", ") + "]" }
         }
-        if result.chunks.count > 1 { lines.append("Synthesized from question-specific evidence across extracted sections.") }
+        if result.isComplete && result.chunks.count > 1 { lines.append("Synthesized from question-specific evidence across extracted sections.") }
         let cited = Set(notes.flatMap(\.citedIDs))
         for source in document.sources where cited.contains(source.id) {
             lines.append("[\(source.id)] \(document.units[source.unitID - 1].locator)\n\(source.text)")

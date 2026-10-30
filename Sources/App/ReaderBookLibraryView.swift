@@ -10,6 +10,12 @@ struct ReaderBookLibraryView: View {
     var onClose: () -> Void = {}
     @State private var pendingRemoval: ReaderBookLibraryItem?
     @FocusState private var searchFocused: Bool
+    var hasPendingReading: Bool { book.isBusy || book.hasPendingWork || externalBusy }
+    var canOpenBook: Bool { !hasPendingReading && !model.isBusy }
+    func open(_ item: ReaderBookLibraryItem) {
+        guard canOpenBook else { return }
+        onOpen(item)
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
@@ -25,7 +31,7 @@ struct ReaderBookLibraryView: View {
             if model.isBusy { HStack { ProgressView().controlSize(.small); Text("Updating Books…").font(.system(size: 12)) } }
             if let error = model.error { Text(error).font(.system(size: 13)); Button("Try again") { model.search() } }
             if model.unreadableCount > 0 { Text("\(model.unreadableCount) saved book(s) could not be read. Their files are still on this Mac.").font(.system(size: 12)) }
-            if book.isBusy || externalBusy { Text("Finish or cancel the current reading before opening a book.").font(.system(size: 12)) }
+            if hasPendingReading { Text("Finish or cancel the current reading before opening a book.").font(.system(size: 12)) }
             if model.items.isEmpty && !model.isBusy && model.error == nil {
                 Text(model.query.isEmpty ? "Keep a book close." : "No matching books.").font(.system(size: 24, design: .serif)).padding(.top, 28)
                 Text(model.query.isEmpty ? "Save a useful complete or partial summary to retain its extracted text, sources and language on this Mac." : "Try a title or words from extracted text or summaries.").font(.system(size: 14)).lineSpacing(4)
@@ -36,13 +42,13 @@ struct ReaderBookLibraryView: View {
                         ForEach(model.items) { item in
                             VStack(alignment: .leading, spacing: 8) {
                                 Button {
-                                    if !externalBusy { onOpen(item) }
+                                    open(item)
                                 } label: {
                                     VStack(alignment: .leading, spacing: 5) {
                                         Text(item.document.title).font(.system(size: 17, weight: .semibold, design: .serif)).lineLimit(2)
                                         Text(item.result.overview?.tldr ?? item.result.chunks.first?.summary.tldr ?? "Partial summary").font(.system(size: 13)).lineLimit(2)
                                     }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                                }.buttonStyle(.plain).disabled(book.isBusy || externalBusy || model.isBusy)
+                                }.buttonStyle(.plain).disabled(!canOpenBook)
                                 Text("\(item.document.format.rawValue.uppercased()) · \(item.result.isComplete ? "Complete summary" : "Partial summary") · \(item.result.language)").font(.system(size: 11))
                                 HStack {
                                     Text(item.savedAt, format: .dateTime.year().month(.abbreviated).day())

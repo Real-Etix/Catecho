@@ -82,6 +82,7 @@ actor QuestionPendingReader: ReaderSummarizing {
         print("PASS explicit Ask, compatible cache, visible UTF-8 rejection, original-source copy, session reset and queued reset")
         try await bookResetAndSummary()
         try await cancelAndAdmission()
+        try await libraryOpenAdmission()
         try await partialRetry()
         try await retiredReaderAndSummaryAdmission()
         try await cleanupObservation()
@@ -141,14 +142,64 @@ actor QuestionPendingReader: ReaderSummarizing {
         controller.askWholeBook(); precondition(controller.book.selectedUnitIDs == [1])
         print("PASS cancelled capture/question cleanup blocks cross-workflow starts and scope changes; shutdown drains stale provider")
     }
+    @MainActor static func libraryOpenAdmission() async throws {
+        let questions = QuestionProvider(pending: true), summary = QuestionPendingSummary()
+        let book = ReaderBookModel(extractor: QuestionExtractor(), provider: summary, questionProvider: questions)
+        book.setPreviewState("result")
+        let item = try ReaderBookLibraryItem(document: book.document!, result: book.result!)
+        let books = ReaderBookLibraryModel(store: ReaderMemoryBookStore(items: [item]))
+        var opens = 0
+        let view = ReaderBookLibraryView(model: books, book: book, onOpen: { _ in opens += 1 })
+        precondition(!view.hasPendingReading && view.canOpenBook)
+        view.open(item); precondition(opens == 1)
+        book.selectSection(1); book.questions.updateQuestion("Why?"); book.questions.ask()
+        await until { await questions.started() }
+        precondition(view.hasPendingReading && !view.canOpenBook, "Active questions must explain and disable Library Open")
+        view.open(item); precondition(opens == 1, "Open action must reject active question work")
+        book.questions.cancel()
+        precondition(book.questions.hasPendingWork && view.hasPendingReading && !view.canOpenBook, "Cancelled question cleanup must keep Library Open blocked")
+        view.open(item); precondition(opens == 1)
+        var questionReenabled = false
+        let questionObserver = book.objectWillChange.sink { if view.canOpenBook { questionReenabled = true } }
+        await questions.finish(); await until { !book.hasPendingWork }; await spin()
+        precondition(questionReenabled && !view.hasPendingReading && view.canOpenBook, "Existing book observation must reenable Library Open after question drainage")
+        view.open(item); precondition(opens == 2)
+        withExtendedLifetime(questionObserver) {}
+        book.summarizeSelection(); await until { await summary.started() }
+        precondition(view.hasPendingReading && !view.canOpenBook)
+        view.open(item); precondition(opens == 2, "Open action must reject active summary work")
+        book.cancel()
+        precondition(!book.isBusy && book.hasPendingSummaryWork && view.hasPendingReading && !view.canOpenBook, "Retired summary cleanup must keep Library Open blocked after busy clears")
+        view.open(item); precondition(opens == 2)
+        var summaryReenabled = false
+        let summaryObserver = book.objectWillChange.sink { if view.canOpenBook { summaryReenabled = true } }
+        await summary.finish(); await until { !book.hasPendingWork }; await spin()
+        precondition(summaryReenabled && !view.hasPendingReading && view.canOpenBook, "Existing book observation must reenable Library Open after summary drainage")
+        view.open(item); precondition(opens == 3)
+        withExtendedLifetime(summaryObserver) {}
+        let external = ReaderBookLibraryView(model: books, book: book, externalBusy: true, onOpen: { _ in opens += 1 })
+        precondition(external.hasPendingReading && !external.canOpenBook)
+        external.open(item); precondition(opens == 3)
+        books.search()
+        precondition(!view.hasPendingReading && !view.canOpenBook, "Library updates also keep rows disabled")
+        view.open(item); precondition(opens == 3)
+        await until { !books.isBusy }
+        precondition(view.canOpenBook)
+        await book.shutdown(); await books.shutdown()
+        print("PASS Library Open guidance/admission for active and retired question/summary work, observed drainage, external work and library updates")
+    }
     @MainActor static func partialRetry() async throws {
-        let provider = QuestionProvider(failAt: 2), session = ReaderBookQuestionModel(provider: provider)
+        let provider = QuestionProvider(failAt: 3), session = ReaderBookQuestionModel(provider: provider)
         session.configure(document: ReaderBookPreview.document(), unitIDs: [1, 2, 3], language: "en", sessionID: UUID())
         session.updateQuestion("Why?"); session.ask(); await until { !session.isBusy }
-        precondition(session.result?.isComplete == false && session.result?.chunks.count == 1 && session.error != nil && session.question == "Why?")
-        precondition(session.copyText()!.contains("Incomplete evidence"))
+        precondition(session.result?.isComplete == false && session.result?.chunks.count == 2 && session.error != nil && session.question == "Why?")
+        let partialCopy = session.copyText()!
+        precondition(partialCopy.contains("Incomplete evidence · no final answer"))
+        precondition(!partialCopy.contains("Synthesized from question-specific evidence"), "Separate completed leaf notes must not claim an overall synthesis")
+        precondition(partialCopy.contains("[1] Section 1") && partialCopy.contains("[2] Section 2"), "Partial Copy retains both original cited passages")
         session.ask(); await until { !session.isBusy }
         let calls = await provider.count(); precondition(calls == 4 && session.result?.isComplete == true)
+        precondition(session.copyText()!.contains("Synthesized from question-specific evidence across extracted sections."), "Completed multi-leaf answers retain synthesis provenance")
         await session.shutdown()
         print("PASS recoverable failure retains question/partial evidence, honest partial copy and compatible Retry")
     }
