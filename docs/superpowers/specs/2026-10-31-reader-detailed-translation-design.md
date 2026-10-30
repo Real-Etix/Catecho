@@ -1,6 +1,6 @@
 # Detailed selection translation
 
-Status: proposal for user review, not approved for implementation. Date: 2026-10-31. Base: `73750ad`; branch `feat/reader-detailed-translation`, existing Catecho worktree.
+Status: approved by the user on 2026-10-31 (“Approve and implement”). Base: `73750ad`; branch `feat/reader-detailed-translation`, existing Catecho worktree.
 
 ## User request and intended result
 
@@ -74,4 +74,4 @@ Platform references checked on 2026-10-31:
 - [Apple: servicesProvider](https://developer.apple.com/documentation/appkit/nsapplication/servicesprovider): the provider serves other apps' Services requests.
 - [Apple: Select and copy text in a PDF in Preview](https://support.apple.com/en-lamr/guide/preview/prvw1020/mac): Preview's readable-text selection workflow.
 
-Self-review: no unresolved placeholders; explicit selection scope, target language, background work, persistence, busy behavior and platform limitations are stated. Await approval of this written design before implementation planning.
+Self-review: no unresolved placeholders; explicit selection scope, target language, background work, persistence, busy behavior and platform limitations are stated. The user approved this written design and implementation on 2026-10-31.
