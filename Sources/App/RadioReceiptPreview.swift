@@ -159,7 +159,7 @@ enum RadioReceiptPreview {
             translation: controller.translation, presentation: controller.presentation, state: controller.workspace,
             localize: session.model.language.readerText)
     }
-    @MainActor static func render(to directory: URL, render: (AnyView, URL, CGSize) -> Void) async throws {
+    @MainActor static func render(to directory: URL) async throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         var matrix: [[String: String]] = []
         let basics: [(Scenario, RadioLanguage, String)] = [.english, .simplified, .traditional].flatMap { language in
@@ -175,10 +175,10 @@ enum RadioReceiptPreview {
             let session = try await Session.make(scenario, language: language, appearance: appearance)
             let name = "\(scenario.rawValue)-\(appearance)-\(language.rawValue)"
             let actions = ReaderRadioActions(controller: session.controller, layout: session.layout, openControls: { _ in })
-            render(AnyView(ReaderRadioHost(model: session.model, actions: actions, receiptProgress: session.progress)), directory.appendingPathComponent(name + ".png"), CGSize(width: 374, height: session.layout.presentationFrame.height))
+            try await renderNative(AnyView(ReaderRadioHost(model: session.model, actions: actions, receiptProgress: session.progress)), directory.appendingPathComponent(name + ".png"), CGSize(width: 374, height: session.layout.presentationFrame.height))
             if [.book, .partial, .question, .translation, .library, .captureActive, .captureRetiring].contains(scenario) {
                 if scenario != .library && scenario != .captureActive && scenario != .captureRetiring { session.controller.presentation.expandReceipt() }
-                render(AnyView(workspace(session)), directory.appendingPathComponent(name + "-expanded.png"), CGSize(width: 620, height: 690))
+                try await renderNative(AnyView(workspace(session)), directory.appendingPathComponent(name + "-expanded.png"), CGSize(width: 620, height: 690))
             }
             matrix.append(["name": name, "scenario": scenario.rawValue, "appearance": appearance, "language": language.rawValue, "layout": String(describing: session.layout.style), "progress": String(Double(session.progress))])
             await session.shutdown()
@@ -191,21 +191,56 @@ enum RadioReceiptPreview {
             ReaderRadioHost(model: session.model, actions: actions, receiptProgress: 1).frame(width: 374, height: session.layout.presentationFrame.height)
             workspace(session).frame(width: 620, height: 690)
         }.padding(24).background(Color(red: 0.92, green: 0.92, blue: 0.89)).preferredColorScheme(.light)
-        render(AnyView(composition), directory.appendingPathComponent("radio-expanded-composition.png"), CGSize(width: 1066, height: 776))
-        render(AnyView(workspace(session)), directory.appendingPathComponent("code-book-source-1-expanded.png"), CGSize(width: 620, height: 690))
+        try await renderNative(AnyView(composition), directory.appendingPathComponent("radio-expanded-composition.png"), CGSize(width: 1066, height: 776))
+        try await renderNative(AnyView(workspace(session)), directory.appendingPathComponent("code-book-source-1-expanded.png"), CGSize(width: 620, height: 690))
         await session.shutdown()
         let translation = try await Session.make(.translation)
         translation.controller.presentation.expandReceipt(); translation.controller.presentation.focusSource(2)
         precondition(translation.controller.presentation.receipt?.sources.first(where: { $0.id == 2 })?.text.contains("\n        mid") == true)
-        render(AnyView(workspace(translation)), directory.appendingPathComponent("code-translation-source-2-expanded.png"), CGSize(width: 620, height: 690))
+        try await renderNative(AnyView(workspace(translation)), directory.appendingPathComponent("code-translation-source-2-expanded.png"), CGSize(width: 620, height: 690))
         await translation.shutdown()
         let longText = try await Session.make(.longCode)
         longText.controller.presentation.expandReceipt()
-        render(AnyView(workspace(longText)), directory.appendingPathComponent("long-text-expanded.png"), CGSize(width: 620, height: 690))
+        try await renderNative(AnyView(workspace(longText)), directory.appendingPathComponent("long-text-expanded.png"), CGSize(width: 620, height: 690))
         await longText.shutdown()
         let manifest = try JSONSerialization.data(withJSONObject: matrix, options: [.prettyPrinted, .sortedKeys])
         try manifest.write(to: directory.appendingPathComponent("coverage.json"))
         print("Rendered \(matrix.count) generated receipt scenarios plus expanded views/composition to \(directory.path). No real capture, live provider, inbox or Service registration.")
+    }
+    /// Native lazy scrolling needs main-executor turns between layout passes.
+    /// A nested synchronous RunLoop cannot release the actor running this render.
+    /// Wait for measured document/viewport geometry, with a hard fixture deadline;
+    /// this does not change production focus or eagerly lay out a book's body.
+    @MainActor static func settleNativeLayout(_ host: NSView) async throws {
+        var previous: [CGRect]?
+        var stablePasses = 0
+        for _ in 0..<60 {
+            try await Task.sleep(for: .milliseconds(16)) // Geometry poll cadence, not a fixed render delay.
+            host.layoutSubtreeIfNeeded(); host.window?.displayIfNeeded()
+            let scrolls = nativeScrollViews(host)
+            let sample = [host.bounds] + scrolls.flatMap { [$0.documentView?.frame ?? .zero, $0.contentView.bounds] }
+            let ready = !host.needsLayout && scrolls.allSatisfy { $0.documentView != nil && !$0.needsLayout }
+            stablePasses = ready && sample == previous ? stablePasses + 1 : 0
+            if stablePasses >= 3 { return }
+            previous = sample
+        }
+        throw ReaderError("Synthetic native receipt layout did not stabilize before its deadline.")
+    }
+    @MainActor private static func nativeScrollViews(_ view: NSView) -> [NSScrollView] {
+        (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap { nativeScrollViews($0) }
+    }
+    @MainActor private static func renderNative(_ content: AnyView, _ url: URL, _ size: CGSize) async throws {
+        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -2000, y: -2000), size: size), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false; window.isOpaque = false; window.backgroundColor = .clear
+        let host = NSHostingView(rootView: content)
+        host.frame = CGRect(origin: .zero, size: size); window.contentView = host
+        window.orderFront(nil)
+        defer { window.close() }
+        try await settleNativeLayout(host)
+        guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { throw ReaderError("Synthetic receipt bitmap was unavailable.") }
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        guard let png = bitmap.representation(using: .png, properties: [:]) else { throw ReaderError("Synthetic receipt PNG was unavailable.") }
+        try png.write(to: url)
     }
     @MainActor static func run() {
         let app = NSApplication.shared

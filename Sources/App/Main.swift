@@ -10,7 +10,7 @@ struct LittleRadioApp {
             app.setActivationPolicy(.prohibited)
             let directory = URL(fileURLWithPath: CommandLine.arguments[index + 1])
             Task { @MainActor in
-                do { try await RadioReceiptPreview.render(to: directory) { view, url, size in renderNative(view, to: url, size: size) } }
+                do { try await RadioReceiptPreview.render(to: directory) }
                 catch { print("Synthetic receipt render failed: \(error)"); exit(1) }
                 app.stop(nil)
                 if let event = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0) { app.postEvent(event, atStart: true) }
