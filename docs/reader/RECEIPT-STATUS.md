@@ -30,7 +30,7 @@ The design iterations established realistic printed typography/texture/tear, con
 
 ## Next action
 
-The reviewed local update is ready for user testing. Preserve the current session until the user requests switching to the update. No normal app restart, Chrome/native-host refresh or Service registration was performed during this stage. Do not restart completed Reader stages. [Translation status](TRANSLATION-STATUS.md) records the preceding activation.
+The user requested activation after delivery. The old 0.13 process quit gracefully and the reviewed 0.14.0/build31 app is now open in Reader mode. Await user testing of the receipt and shared Reader; do not restart completed implementation stages. [Translation status](TRANSLATION-STATUS.md) records the preceding activation.
 
 
 ## Verified local build
@@ -83,3 +83,9 @@ The generated Book/Q&A direct-setter fixture may label its result Previous resul
 - SHA-256: `7482246621e4979b2b846ab81b1de71c4ebe4601ab509498fc2a1d476bcc516f`.
 
 Build/render logs are `/private/tmp/receipt-final-reviewed-build.log` and `/private/tmp/receipt-reviewed-final-render.log`. Detailed scoped/final review and acceptance records remain in ignored `.superpowers/sdd/receipt-*-report.md`, `receipt-final-review.md`, `receipt-final-re-review.md`, `receipt-citation-review.md`, and `receipt-root-acceptance.md`. This page is the durable public handoff; no personal captures or private source text were used.
+
+## Activation for user testing — 2026-10-31
+
+At the user’s explicit request, the running translation-preview app quit with Command-Q; its process exited before the receipt-preview app opened. Verified only `dist/receipt-preview/Catecho.app/Contents/MacOS/LittleRadio` was running, with 0.14.0/build31 metadata and a valid strict signature. Revealed the radio and selected 閱讀 (Reader); Source, output language and Library controls are available. No capture or inference was started.
+
+The existing Chrome native launcher’s app target changed from translation-preview to receipt-preview, with a private rollback copy retained. Installed native_host.py and video_jobs.py match the reviewed source; extension code, allowed origin and browser permissions are unchanged. Refreshed LaunchServices registration for this exact updated app path. No extension reload, new permission prompt, Applications replacement or live Chrome/Preview capture was performed. The actual new receipt and integrated workflows now await user testing.
