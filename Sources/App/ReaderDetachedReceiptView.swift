@@ -17,7 +17,7 @@ struct ReaderDetachedReceiptView: View {
         self.onClose = onClose; self.onMove = onMove
     }
     var body: some View {
-        ReaderReceiptSurface(snapshot: snapshot, layout: layout, localize: localize, feedProgress: 1,
+        ReaderReceiptSurface(snapshot: snapshot, layout: layout, localize: localize, feedProgress: 1, tornTop: true,
             saveFeedback: workspace.saveFeedback(for: snapshot), saveDisabled: library.isBusy || books.isBusy,
             onCopy: { controller?.copyReceipt($0) }, onSave: { controller?.saveReceipt($0) },
             onExpand: { controller?.expandReceipt($0, sourceID: $1) })

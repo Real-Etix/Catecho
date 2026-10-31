@@ -11,6 +11,7 @@ struct ReaderReceiptSurface: View {
     var previous = false
     var localize: (String) -> String = { $0 }
     var feedProgress: CGFloat = 1
+    var tornTop = false
     var saveFeedback: String?
     var saveDisabled = false
     var onCopy: (ReaderReceiptSnapshot) -> Void = { _ in }
@@ -39,7 +40,7 @@ struct ReaderReceiptSurface: View {
         }
         .frame(width: layout.paperFrame.width, height: layout.clipFrame.height, alignment: .top)
         .foregroundStyle(Color.radioInk)
-        .clipShape(ReceiptTear())
+        .clipShape(ReceiptTear(tornTop: tornTop))
         .offset(y: layout.feedOffset(progress: feedProgress))
         .frame(width: layout.paperFrame.width, height: layout.clipFrame.height, alignment: .top)
         .clipped()

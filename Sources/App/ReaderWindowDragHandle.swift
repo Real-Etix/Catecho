@@ -57,4 +57,3 @@ final class WindowDragHandleView: NSView {
         else if !didDrag && bounds.contains(convert(event.locationInWindow, from: nil)) { onClick?() }
     }
 }
-

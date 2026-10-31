@@ -116,8 +116,17 @@ struct ReaderReceiptView: View {
 
 }
 struct ReceiptTear: Shape {
+    var tornTop = false
     func path(in rect: CGRect) -> Path {
-        var path = Path(); path.move(to: .zero); path.addLine(to: CGPoint(x: rect.maxX, y: 0)); path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - 4))
+        var path = Path(); path.move(to: CGPoint(x: 0, y: tornTop ? 1 : 0))
+        if tornTop {
+            var x: CGFloat = 0
+            while x < rect.maxX {
+                x = min(rect.maxX, x + 4)
+                path.addLine(to: CGPoint(x: x, y: Int(x / 4).isMultiple(of: 2) ? 1 : 4))
+            }
+        } else { path.addLine(to: CGPoint(x: rect.maxX, y: 0)) }
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - 4))
         var x = rect.maxX
         while x > 0 { x = max(0, x - 4); path.addLine(to: CGPoint(x: x, y: rect.maxY - (Int(x / 4).isMultiple(of: 2) ? 1 : 4))) }
         path.closeSubpath(); return path
