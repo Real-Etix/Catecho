@@ -207,6 +207,29 @@ enum RadioReceiptPreview {
         try manifest.write(to: directory.appendingPathComponent("coverage.json"))
         print("Rendered \(matrix.count) generated receipt scenarios plus expanded views/composition to \(directory.path). No real capture, live provider, inbox or Service registration.")
     }
+    /// Focused native casing/contact proof. Uses the production host and exact
+    /// deterministic feed input, with no provider or desktop integration.
+    @MainActor static func renderFeedStages(to directory: URL) async throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for appearance in ["Classic", "Flat"] {
+            let idle = try await Session.make(.idle, appearance: appearance)
+            let emptyActions = ReaderRadioActions(controller: idle.controller, layout: idle.layout, openControls: { _ in })
+            try await renderNative(AnyView(ReaderRadioHost(model: idle.model, actions: emptyActions, receiptProgress: 1)),
+                directory.appendingPathComponent("idle-\(appearance).png"), CGSize(width: 374, height: 416))
+            await idle.shutdown()
+            let session = try await Session.make(.article, language: appearance == "Classic" ? .english : .traditional, appearance: appearance)
+            let actions = ReaderRadioActions(controller: session.controller, layout: session.layout, openControls: { _ in })
+            actions.stageSource(.video)
+            for progress: CGFloat in [0, 0.15, 0.45, 1] {
+                try await renderNative(AnyView(ReaderRadioHost(model: session.model, actions: actions, receiptProgress: progress)),
+                    directory.appendingPathComponent("feed-\(appearance)-\(progress).png"),
+                    CGSize(width: 374, height: session.layout.presentationFrame.height))
+            }
+            let calls = await session.provider.calls
+            precondition(calls == 0, "Native render stages must not start inference")
+            await session.shutdown()
+        }
+    }
     /// Native lazy scrolling needs main-executor turns between layout passes.
     /// A nested synchronous RunLoop cannot release the actor running this render.
     /// Wait for measured document/viewport geometry, with a hard fixture deadline;

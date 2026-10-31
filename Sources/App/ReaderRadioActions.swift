@@ -15,6 +15,17 @@ import SwiftUI
             case .translation: "Translate clipboard"
             }
         }
+        var caption: String {
+            switch self {
+            case .selection: "Selection"
+            case .clipboard: "Clipboard"
+            case .screen: "Screen area"
+            case .video: "Video link"
+            case .media: "Media file"
+            case .book: "PDF / EPUB"
+            case .translation: "Translation"
+            }
+        }
     }
     let controller: ReaderController
     let openControls: (ReaderPresentationModel.Destination) -> Void
@@ -24,6 +35,12 @@ import SwiftUI
     private var sourceStaged = false
     var sourceIndex: Int { Source.allCases.firstIndex(of: displayedSource) ?? 0 }
     var sourceLabel: String { displayedSource.label }
+    var sourceCaption: String { displayedSource.caption }
+    // The action adapter survives radio host replacement. It is the authority
+    // for generations, so an obsolete view cannot complete a newer host's face.
+    func beginFaceTransition() -> UInt64 { faceState.beginTransition() }
+    @discardableResult func completeFace(token: UInt64, front: Bool) -> Bool { faceState.complete(token: token, front: front) }
+    func invalidateFace(front: Bool = false) { faceState.invalidate(front: front) }
     private var selectedDestination: ReaderPresentationModel.Destination {
         switch selectedSource { case .book: .book; case .translation: .translation; default: .summary }
     }

@@ -11,6 +11,7 @@ import Vision
         if CommandLine.arguments.contains("--review-language") { try await stagedSummaryLanguage(); return }
         try await receiptMetadata()
         try await stagedSummaryLanguage()
+        try await integratedPaperFeed()
         try await citationFocus()
         try await renderStabilizationDeadline()
         let idle = try await RadioReceiptPreview.Session.make(.idle)
@@ -34,7 +35,7 @@ import Vision
         desktop.reveal(); await settle()
         precondition(panel.contentView === host, "Repeated reveal must retain the mounted radio host")
         session.model.settingsOpen = true; await settle()
-        precondition(panel.frame.height == 416)
+        precondition(panel.frame.height > 416, "Flips reserve the receipt layout while hiding the paper")
         session.model.settingsOpen = false; await settle()
         precondition(panel.frame.height > 416)
         desktop.tuck(); await settle()
@@ -79,6 +80,54 @@ import Vision
         print("PASS generated capture cancellation drains on Quit without a manual fixture change")
         print("PASS synthetic typed fixture coverage: partial/Q&A/translation/capture ownership and compact fallbacks")
     }
+    @MainActor static func integratedPaperFeed() async throws {
+        let sample = try await RadioReceiptPreview.Session.make(.article)
+        let snapshot = sample.controller.presentation.receipt!, layout = sample.layout
+        for progress: CGFloat in [0, 0.15, 0.45, 1] {
+            let surface = ReaderReceiptSurface(snapshot: snapshot, layout: layout, feedProgress: progress)
+            let lines = try await mountedLines(surface, size: layout.clipFrame.size, name: "integrated-feed-\(progress)")
+            let text = lines.joined(separator: " ").lowercased()
+            if progress == 0 { precondition(text.isEmpty, "No paper or tools may render above or below the outlet before feed starts") }
+            else if progress < 1 { precondition(text.contains("save") && text.contains("expand"), "The joined tool strip travels with the emerging paper") }
+            else { precondition(text.contains("copy") && text.contains("save") && text.contains("expand"), "The complete slip includes its full-width integrated tool strip") }
+        }
+        let earlyY = try expandToolCenter(in: "integrated-feed-0.15")
+        let finalY = try expandToolCenter(in: "integrated-feed-1.0")
+        precondition(earlyY - finalY > 0.5, "The native Expand label must move downward with the paper, rather than be wiped in at its final position")
+        for scenario in [RadioReceiptPreview.Scenario.question, .translation] {
+            let session = try await RadioReceiptPreview.Session.make(scenario)
+            let surface = ReaderReceiptSurface(snapshot: session.controller.presentation.receipt!, layout: session.layout)
+            let text = try await mountedLines(surface, size: session.layout.clipFrame.size, name: "integrated-tools-\(scenario)").joined(separator: " ").lowercased()
+            precondition(text.contains("copy") && text.contains("expand") && !text.contains("save"), "Session-only receipts omit Save")
+            await session.shutdown()
+        }
+        await sample.shutdown()
+        try await RadioReceiptPreview.renderFeedStages(to: URL(fileURLWithPath: "/private/tmp/CatechoReaderControlsTask2", isDirectory: true))
+        let imageURL = URL(fileURLWithPath: "/private/tmp/CatechoReaderControlsTask2/feed-Classic-1.0.png")
+        let image = NSBitmapImageRep(data: try Data(contentsOf: imageURL))!.cgImage!
+        let request = VNRecognizeTextRequest(); request.recognitionLevel = .accurate
+        request.recognitionLanguages = ["en-US"]; request.usesLanguageCorrection = false
+        try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+        guard let caption = request.results?.first(where: { $0.topCandidates(1).first?.string.lowercased() == "video link" }) else {
+            throw ReaderError("The concise selected source must be readable beneath the dial")
+        }
+        // The root starts inside the case; the caption must remain above its
+        // exterior lip, rather than above that hidden internal paper origin.
+        precondition((1 - caption.boundingBox.minY) * layout.presentationFrame.height <= layout.contactLip.minY,
+                     "The dial caption must fit on the ivory body, above the exterior lip")
+        print("PASS native integrated paper/tools: 0/early/intermediate/complete clipping, session-only Save omission and fixed-casing render stages")
+    }
+    static func expandToolCenter(in name: String) throws -> CGFloat {
+        let url = URL(fileURLWithPath: "/private/tmp/CatechoReceiptCitationTests/\(name).png")
+        guard let image = NSBitmapImageRep(data: try Data(contentsOf: url))?.cgImage else { throw ReaderError("Missing native paper feed fixture") }
+        let request = VNRecognizeTextRequest(); request.recognitionLevel = .accurate
+        request.recognitionLanguages = ["en-US"]; request.usesLanguageCorrection = false
+        try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+        guard let tool = request.results?.first(where: { $0.topCandidates(1).first?.string.lowercased().contains("expand") == true }) else {
+            throw ReaderError("The joined native Expand tool did not emerge with the paper")
+        }
+        return tool.boundingBox.midY
+    }
     @MainActor static func receiptMetadata() async throws {
         let document = ReaderBookPreview.document(format: .pdf)
         let plan = try ReaderBookPlan.make(document: document, unitIDs: [1, 2, 3])
@@ -94,7 +143,7 @@ import Vision
             for height: CGFloat in [72, 96, 170, 200, 229, 280] {
                 for previous in [false, true] {
                     let layout = ReaderReceiptLayout(anchor: CGRect(x: 0, y: 0, width: 54, height: 126),
-                        visibleFrame: CGRect(x: 0, y: 0, width: 900, height: height + 444), left: true,
+                        visibleFrame: CGRect(x: 0, y: 0, width: 900, height: height + 384 + ReaderReceiptLayout.toolsHeight + 12), left: true,
                         hasReceipt: true, preferredPaperHeight: height)
                     let lines = try await mountedLines(ReaderReceiptView(snapshot: snapshot, layout: layout, previous: previous),
                         size: CGSize(width: 286, height: height), name: "metadata-\(snapshot.id)-\(Int(height))-\(previous)")

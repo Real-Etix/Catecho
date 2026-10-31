@@ -15,20 +15,20 @@ struct ReaderRadioView: View {
         book = actions.controller.book; translation = actions.controller.translation
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 6) {
             Text(localize(actions.status)).font(.system(size: 9, weight: .medium, design: .monospaced))
                 .accessibilityAddTraits(.updatesFrequently)
             Text(actions.sourceTitle ?? localize(actions.title)).font(.system(size: 25, weight: .medium, design: .serif))
                 .lineLimit(2).minimumScaleFactor(0.75).frame(maxWidth: .infinity, alignment: .leading)
-            Text(localize(actions.context)).font(.system(size: 11)).lineLimit(2).help(localize(actions.context))
+            Text(localize(actions.context)).font(.system(size: 11)).lineLimit(1).help(localize(actions.context))
             if let progress = book.progress, actions.operationDestination == .book, book.isBusy {
                 Text("\(progress.completedRequests) / \(progress.estimatedRequests)").font(.system(size: 10, design: .monospaced))
             }
             Spacer(minLength: 0)
             Rectangle().fill(Color.radioInk.opacity(0.3)).frame(height: 0.6)
             HStack(spacing: 7) {
-                Text(localize(actions.sourceLabel)).font(.system(size: 10, weight: .medium, design: .monospaced))
-                    .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                Text(localize("Source") + ": " + localize(actions.sourceLabel)).font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 Menu {
                     Text(localize("Chrome pages use Read with Catecho"))
                     Button(localize("Operation controls")) { actions.openControls(actions.operationDestination) }
@@ -44,15 +44,16 @@ struct ReaderRadioView: View {
                     Image(systemName: "slider.horizontal.3").frame(width: 20, height: 24)
                 }.menuStyle(.borderlessButton).fixedSize()
                     .help(localize("Operation controls")).accessibilityLabel(localize("Operation controls"))
-                Button(localize(actions.primaryLabel)) { actions.performPrimary() }
-                    .buttonStyle(.plain).font(.system(size: 11, weight: .medium))
-                    .frame(minWidth: 68, minHeight: 30)
-                    .background(Color.radioInk, in: RoundedRectangle(cornerRadius: 5)).foregroundStyle(Color.radioCream)
-                    .disabled(actions.retiring)
             }
             ReaderLanguageControl(value: actions.outputLanguage, allowsSource: actions.allowsSourceLanguage,
                                   localize: localize, select: actions.stageLanguage)
                 .disabled(actions.busy || actions.retiring)
+            Button { actions.performPrimary() } label: {
+                Text(localize(actions.primaryLabel)).font(.system(size: 12, weight: .semibold))
+                    .frame(maxWidth: .infinity, minHeight: 30).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+                .background(Color.radioInk, in: RoundedRectangle(cornerRadius: 5)).foregroundStyle(Color.radioCream)
+                .disabled(actions.retiring)
             if actions.layout.style == .displayOnly, presentation.receipt != nil {
                 Button(localize("Open result")) { actions.controller.expandReceipt() }.buttonStyle(.link).font(.system(size: 11))
             }

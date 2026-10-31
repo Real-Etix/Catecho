@@ -105,8 +105,24 @@ actor RadioTranslationGate: ReaderTranslating {
         precondition(moved == RadioPlacement.clamp(saved.offsetBy(dx: drag.width, dy: drag.height), visible: visible), "Drag uses the saved anchor plus real movement, not the clamped tall panel bottom")
         precondition(RadioPlacement.movedAntenna(anchor: saved, initialPresentation: paper.presentationFrame, movedPresentation: paper.presentationFrame, visible: visible) == saved)
         precondition(anchor.frame(visible: visible) == saved, "Paper and settings must not rewrite the saved anchor")
-        precondition(paper.paperOriginY == paper.clipFrame.minY && paper.contactLip.maxY == paper.paperOriginY)
-        print("PASS combined presentation preserves saved anchors, exact drag deltas and midpoint aperture geometry")
+        precondition(paper.paperOriginY == paper.clipFrame.minY && paper.paperOriginY < paper.contactLip.maxY)
+        let empty = ReaderReceiptLayout(anchor: saved, visibleFrame: visible, left: false, hasReceipt: false)
+        let casing = RadioCasingShape().path(in: paper.bodyFrame)
+        precondition(casing == RadioCasingShape().path(in: empty.bodyFrame), "Idle and printing use exactly one casing geometry")
+        precondition(!casing.contains(CGPoint(x: paper.bodyFrame.midX, y: paper.bodyFrame.maxY - 3)))
+        precondition(casing.contains(CGPoint(x: paper.bodyFrame.minX + 18, y: paper.bodyFrame.maxY - 8)))
+        let oldHostToken = actions.beginFaceTransition()
+        actions.invalidateFace(front: true) // newly mounted host establishes its front
+        let newHostToken = actions.beginFaceTransition()
+        precondition(!actions.completeFace(token: oldHostToken, front: true) && !actions.faceState.frontReady,
+                     "Obsolete host completion cannot admit paper for a newly mounted host")
+        precondition(actions.completeFace(token: newHostToken, front: true) && actions.faceState.frontReady)
+        for source in ReaderRadioActions.Source.allCases {
+            for language in [RadioLanguage.english, .simplified, .traditional] {
+                precondition(language.readerText(source.caption).count <= 14, "Dial captions must remain concise")
+            }
+        }
+        print("PASS fixed raised casing, behind-lip root, shared face authority across remount and preserved anchor geometry")
         controller.presentation.route(to: .summary)
         controller.model.showError("Synthetic capture unavailable")
         await settle()

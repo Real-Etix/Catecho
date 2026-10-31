@@ -1,14 +1,13 @@
 import SwiftUI
 
-/// Immutable printed preview. feedProgress is a deterministic 0…1 fixture input;
-/// production passes the linear animation's current progress from its attachment.
+/// Immutable printed content. ReaderReceiptSurface owns the joined paper/tools
+/// translation and its fixed outlet clip.
 struct ReaderReceiptView: View {
     let snapshot: ReaderReceiptSnapshot
     let layout: ReaderReceiptLayout
     var previous = false
     var localize: (String) -> String = { $0 }
     var onSource: (Int) -> Void = { _ in }
-    var feedProgress: CGFloat = 1
     private var compact: Bool { layout.style == .compact }
     private var short: Bool { layout.paperHeight < 230 }
     private var status: String? {
@@ -81,10 +80,6 @@ struct ReaderReceiptView: View {
                 .overlay(alignment: .leading) { Rectangle().fill(Color.radioInk.opacity(0.15)).frame(width: 0.7) }
                 .overlay(alignment: .trailing) { Rectangle().fill(Color.radioInk.opacity(0.17)).frame(width: 0.7) }
         }
-        .clipShape(ReceiptTear())
-        .offset(y: -layout.paperHeight * (1 - min(1, max(0, feedProgress))))
-        .frame(width: layout.paperFrame.width, height: layout.paperHeight, alignment: .top)
-        .clipped()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(localize(previous ? "Previous result" : "Result") + ": " + snapshot.title)
     }
@@ -120,7 +115,7 @@ struct ReaderReceiptView: View {
     }
 
 }
-private struct ReceiptTear: Shape {
+struct ReceiptTear: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path(); path.move(to: .zero); path.addLine(to: CGPoint(x: rect.maxX, y: 0)); path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - 4))
         var x = rect.maxX
@@ -128,7 +123,7 @@ private struct ReceiptTear: Shape {
         path.closeSubpath(); return path
     }
 }
-private struct ReceiptGrain: View {
+struct ReceiptGrain: View {
     var body: some View {
         Canvas { context, size in
             for index in 0..<2200 {
@@ -160,29 +155,18 @@ struct ReaderRadioAttachment: View {
         let layout = actions.layout
         ZStack(alignment: .topLeading) {
             if let snapshot = presentation.receipt, layout.paperHeight > 0 {
-                // The aperture cavity is rendered in RadioView behind this layer.
-                ReaderReceiptView(snapshot: snapshot, layout: layout, previous: presentation.isShowingPreviousReceipt, localize: localize, onSource: { actions.controller.expandReceipt(sourceID: $0) }, feedProgress: feedProgress ?? progress)
-                    .position(x: layout.paperFrame.midX, y: layout.paperFrame.midY)
-                if let frame = layout.actionsFrame {
-                    HStack(spacing: 7) {
-                        Button { actions.controller.copyReceipt() } label: { Label(localize("Copy"), systemImage: "doc.on.doc") }
-                        if snapshot.savePayload != nil {
-                            Button { actions.controller.saveReceipt() } label: {
-                                Label(localize(workspace.saveFeedback(for: snapshot) == "Saved to Library." || workspace.saveFeedback(for: snapshot) == "Saved to Books." ? "Saved" : "Save"), systemImage: "bookmark")
-                            }.disabled(library.isBusy || books.isBusy)
-                        }
-                        Spacer(minLength: 0)
-                        Button { actions.controller.expandReceipt() } label: { Label(localize("Expand"), systemImage: "arrow.up.right.and.arrow.down.left") }
-                            .tint(Color.radioInk).buttonStyle(.borderedProminent)
-                    }.buttonStyle(.bordered).controlSize(.small).font(.system(size: 11))
-                        .frame(width: frame.width, height: frame.height)
-                        .position(x: frame.midX, y: frame.midY)
-                        .accessibilityElement(children: .contain)
-                        .help(workspace.saveFeedback(for: snapshot).map(localize) ?? localize("Expand for the complete result"))
-                }
-                // A separate single-point lip contacts the paper. No blur at joint.
-                Rectangle().fill(Color.radioInk).frame(width: layout.contactLip.width, height: 1)
-                    .position(x: layout.contactLip.midX, y: layout.contactLip.midY).allowsHitTesting(false)
+                ReaderReceiptSurface(snapshot: snapshot, layout: layout,
+                    previous: presentation.isShowingPreviousReceipt, localize: localize,
+                    feedProgress: feedProgress ?? progress,
+                    saveFeedback: workspace.saveFeedback(for: snapshot), saveDisabled: library.isBusy || books.isBusy,
+                    onCopy: actions.controller.copyReceipt, onSave: actions.controller.saveReceipt,
+                    onExpand: { receipt, sourceID in
+                        // Attached-only route until the detached owner supplies its
+                        // snapshot-aware expansion callback. Never expand a newer result.
+                        guard presentation.receipt?.id == receipt.id else { return }
+                        actions.controller.expandReceipt(sourceID: sourceID)
+                    })
+                    .position(x: layout.clipFrame.midX, y: layout.clipFrame.midY)
             }
         }.frame(width: 374, height: layout.presentationFrame.height, alignment: .topLeading)
         .opacity(visible && actions.faceState.frontReady ? 1 : 0)

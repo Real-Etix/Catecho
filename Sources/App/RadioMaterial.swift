@@ -26,21 +26,43 @@ struct RadioShell: View {
         let turnFade = min(1, turning * 3)
         ZStack {
             if classic {
-                RoundedRectangle(cornerRadius: 25)
+                RadioCasingShape()
                     .fill(Color(red: 0.70, green: 0.68, blue: 0.63)).offset(y: 2 * (1 - turnFade))
                     .shadow(color: .black.opacity(0.25 - 0.09 * turnFade), radius: 5 - 3.5 * turnFade, x: 1 - turnFade, y: 5 - 4.2 * turnFade)
             }
             if classic {
-                RoundedRectangle(cornerRadius: 25)
+                RadioCasingShape()
                     .fill(LinearGradient(colors: [RadioPlastic.highlight, .radioCream, Color(red: 0.85, green: 0.83, blue: 0.78)], startPoint: .topLeading, endPoint: .bottomTrailing)
                         .shadow(.inner(color: .white.opacity(0.85), radius: 2.5, x: 1.5, y: 2))
                         .shadow(.inner(color: RadioPlastic.edge.opacity(0.4), radius: 3, x: -2, y: -3)))
-                    .overlay(RoundedRectangle(cornerRadius: 25).stroke(RadioPlastic.edge.opacity(0.4), lineWidth: 0.6))
+                    .overlay(RadioCasingShape().stroke(RadioPlastic.edge.opacity(0.4), lineWidth: 0.6))
             } else {
-                RoundedRectangle(cornerRadius: 25).fill(Color.radioCream)
-                    .overlay(RoundedRectangle(cornerRadius: 25).stroke(Color.radioInk, lineWidth: 1))
+                RadioCasingShape().fill(Color.radioCream)
+                    .overlay(RadioCasingShape().stroke(Color.radioInk, lineWidth: 1))
             }
         }
+    }
+}
+
+/// A single permanent casting in Feed, Reader, idle and print. Coordinates are
+/// normalized from the unchanged 350 × 392 face; no result state enters the path.
+struct RadioCasingShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: 25, y: 0))
+        p.addLine(to: CGPoint(x: 325, y: 0))
+        p.addQuadCurve(to: CGPoint(x: 350, y: 25), control: CGPoint(x: 350, y: 0))
+        p.addLine(to: CGPoint(x: 350, y: 367))
+        p.addQuadCurve(to: CGPoint(x: 325, y: 392), control: CGPoint(x: 350, y: 392))
+        p.addCurve(to: CGPoint(x: 301, y: 375), control1: CGPoint(x: 310, y: 392), control2: CGPoint(x: 320, y: 375))
+        p.addLine(to: CGPoint(x: 49, y: 375))
+        p.addCurve(to: CGPoint(x: 25, y: 392), control1: CGPoint(x: 30, y: 375), control2: CGPoint(x: 40, y: 392))
+        p.addQuadCurve(to: CGPoint(x: 0, y: 367), control: CGPoint(x: 0, y: 392))
+        p.addLine(to: CGPoint(x: 0, y: 25))
+        p.addQuadCurve(to: CGPoint(x: 25, y: 0), control: .zero)
+        p.closeSubpath()
+        return p.applying(CGAffineTransform(scaleX: rect.width / 350, y: rect.height / 392)
+            .concatenating(CGAffineTransform(translationX: rect.minX, y: rect.minY)))
     }
 }
 

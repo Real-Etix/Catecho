@@ -29,16 +29,12 @@ struct RadioView: View {
             if model.setupOpen { RadioSetupView(model: model) }
             else {
                 ZStack(alignment: .topLeading) {
-                    radioBody.frame(width: 374, height: 416, alignment: .top)
                     if let reader {
-                        let layout = reader.layout
-                        Capsule().fill(Color.radioInk)
-                            .frame(width: layout.slot.width, height: layout.slot.height)
-                            .position(x: layout.slot.midX, y: layout.slot.midY)
-                            .opacity(readerMode && !model.settingsOpen && faceState.frontReady && reader.presentation.receipt != nil ? 1 : 0)
-                            .allowsHitTesting(false).accessibilityHidden(true)
                         ReaderRadioAttachment(actions: reader, visible: readerMode && !model.settingsOpen && faceState.frontReady, localize: model.language.readerText, feedProgress: receiptProgress)
                     }
+                    // Paper is physically behind the permanent casting. Its root
+                    // is occluded by the same rolled ivory lip even when idle.
+                    radioBody.frame(width: 374, height: 416, alignment: .top)
                 }.frame(width: 374, height: reader?.layout.presentationFrame.height ?? 416, alignment: .topLeading)
             }
         }.preferredColorScheme(.light)
@@ -108,14 +104,15 @@ struct RadioView: View {
     }
 
     private func invalidateFace(front: Bool = false) {
-        faceState.invalidate(front: front)
-        reader?.faceState = faceState
+        if let reader { reader.invalidateFace(front: front); faceState = reader.faceState }
+        else { faceState.invalidate(front: front) }
     }
     private func settle(to target: Double) {
         dragStart = nil
         pendingAngle = nil
-        let token = faceState.beginTransition()
-        reader?.faceState = faceState
+        let token: UInt64
+        if let reader { token = reader.beginFaceTransition(); faceState = reader.faceState }
+        else { token = faceState.beginTransition() }
         let front = !model.settingsOpen && !model.setupOpen
         guard !reduceMotion else {
             angle = model.settingsOpen ? 180 : 0; settling = false
@@ -126,11 +123,13 @@ struct RadioView: View {
         withAnimation(.easeInOut(duration: 0.58), completionCriteria: .removed) {
             angle = target
         } completion: {
-            guard faceState.complete(token: token, front: front) else { return }
+            if let reader {
+                guard reader.completeFace(token: token, front: front) else { return }
+                faceState = reader.faceState
+            } else { guard faceState.complete(token: token, front: front) else { return } }
             // Equivalent orientations are normalized without animating a second turn.
             var transaction = Transaction(); transaction.disablesAnimations = true
             withTransaction(transaction) { angle = model.settingsOpen ? 180 : 0; settling = false }
-            reader?.faceState = faceState
         }
     }
     private var front: some View {
@@ -163,14 +162,16 @@ struct RadioView: View {
                 Button { if readerMode { reader?.stepSource(1) } else { model.cycleChannel() } } label: {
                     VStack(spacing: 4) {
                         TuningDial(classic: model.isClassic, active: active, channelIndex: readerMode ? (reader?.sourceIndex ?? 0) : (model.channels.firstIndex(of: model.channel) ?? 0))
-                        Text(readerMode ? model.language.readerText("Source") : model.t("CHANNEL")).font(.system(size: 8, weight: .medium, design: .monospaced)).tracking(1)
+                        Text(readerMode ? model.language.readerText(reader?.sourceCaption ?? "Source") : model.t("CHANNEL"))
+                            .font(.system(size: 8, weight: .medium, design: .monospaced))
+                            .tracking(readerMode ? 0 : 1).lineLimit(1).frame(width: 76)
                     }
                 }
                 .buttonStyle(.plain).help(readerMode ? model.language.readerText("Next source") : model.t("Next channel"))
                 .accessibilityLabel(readerMode ? model.language.readerText("Next source") + ", " + model.language.readerText(reader?.sourceLabel ?? "Source") : model.t("Next channel") + ", " + model.channelTitle)
             }.frame(height: 80).padding(.horizontal, 5)
         }
-        .padding(.horizontal, 18).padding(.bottom, 4).padding(.top, 6)
+        .padding(.horizontal, 18).padding(.bottom, 16).padding(.top, 6)
         .frame(width: 350, height: 392)
         .background(RadioShell(classic: model.isClassic))
         .foregroundStyle(Color.radioInk)
@@ -196,7 +197,7 @@ struct RadioView: View {
             } else { editionScreen }
         }
         .padding(.horizontal, 17).padding(.vertical, 12)
-        .frame(width: 314, height: 264)
+        .frame(width: 314, height: 252)
         .background {
             RoundedRectangle(cornerRadius: 17)
                 .fill((model.isClassic ? AnyShapeStyle(LinearGradient(colors: [Color(red: 0.72, green: 0.75, blue: 0.67), .radioPaper, Color(red: 0.83, green: 0.84, blue: 0.77)], startPoint: .topLeading, endPoint: .bottomTrailing)) : AnyShapeStyle(Color.radioPaper)).shadow(.inner(color: .black.opacity(model.isClassic ? 0.25 : 0), radius: 4, x: 1, y: 3)))
