@@ -116,26 +116,43 @@ actor FeedbackBookStore: ReaderBookStoring {
         let item = try ReaderLibraryItem(capture: reader.document!.capture, summary: reader.summary!, language: "en")
         precondition(controller.openSavedReading(item))
         let snapshot = controller.presentation.receipt!
+        let controls = workspaceView(controller)
+        let readingControls = controls.readingControls
+        precondition(controller.workspace.saveFeedback(for: snapshot) == nil)
+        readingControls.saveIfAvailable(); await until { !controller.library.isBusy }
+        precondition(controller.workspace.savingSnapshotID == snapshot.id && controller.workspace.saveFeedback(for: snapshot) == "Saved to Library.", "First Save from embedded Summary must attribute feedback to its exact snapshot")
         controller.saveReceipt(); await until { !controller.library.isBusy }
-        precondition(controller.workspace.saveFeedback(for: snapshot) == "Saved to Library.")
+        precondition(readingControls.libraryFeedback == "Saved to Library.", "Paper Save must also appear in Summary operation controls")
         controller.library.query = "fail"; controller.library.search(); await until { !controller.library.isBusy }
         precondition(controller.library.error == "Synthetic search failure")
         precondition(controller.workspace.saveFeedback(for: snapshot) == "Saved to Library.", "A Library search failure must not masquerade as snapshot Save feedback")
+        precondition(readingControls.libraryFeedback == "Saved to Library.", "Embedded feedback must isolate unrelated search errors")
         controller.library.remove(item); await until { !controller.library.isBusy }
         precondition(controller.workspace.saveFeedback(for: snapshot) != "Synthetic remove failure", "A Library removal failure must not masquerade as snapshot Save feedback")
         let book = ReaderBookPreview.model("result")
         let savedBook = try ReaderBookLibraryItem(document: book.document!, result: book.result!)
         precondition(controller.openSavedBook(savedBook))
         let bookSnapshot = controller.presentation.receipt!
+        let bookControls = controls.bookControls
+        precondition(controller.workspace.saveFeedback(for: bookSnapshot) == nil)
+        bookControls.saveIfAvailable(); await until { !controller.books.isBusy }
+        precondition(controller.workspace.savingSnapshotID == bookSnapshot.id && controller.workspace.saveFeedback(for: bookSnapshot) == "Saved to Books.", "First Save from embedded Book must attribute feedback to its exact snapshot")
         controller.saveReceipt(); await until { !controller.books.isBusy }
-        precondition(controller.workspace.saveFeedback(for: bookSnapshot) == "Saved to Books.")
+        precondition(bookControls.libraryFeedback == "Saved to Books.", "Paper Save must appear in Book operation controls")
+        precondition(readingControls.libraryFeedback == nil, "A book Save cannot be attributed to the retained Summary")
         controller.books.query = "fail"; controller.books.search(); await until { !controller.books.isBusy }
         precondition(controller.books.error == "Synthetic book search failure")
         precondition(controller.workspace.saveFeedback(for: bookSnapshot) == "Saved to Books.", "A Books search failure must not masquerade as snapshot Save feedback")
+        precondition(bookControls.libraryFeedback == "Saved to Books.", "Embedded Book feedback must isolate unrelated search errors")
         controller.books.remove(savedBook); await until { !controller.books.isBusy }
         precondition(controller.workspace.saveFeedback(for: bookSnapshot) != "Synthetic book remove failure", "A Books removal failure must not masquerade as snapshot Save feedback")
         await controller.shutdown(); await reader.shutdown(); await book.shutdown()
-        print("PASS snapshot Save feedback is isolated from Library search and removal failures in both categories")
+        print("PASS bidirectional embedded/paper/detail snapshot Save feedback and isolation from other results, Library searches and removals")
+    }
+    @MainActor static func workspaceView(_ controller: ReaderController) -> ReaderWorkspaceView {
+        ReaderWorkspaceView(reader: controller.model, library: controller.library, book: controller.book, books: controller.books,
+            translation: controller.translation, presentation: controller.presentation, state: controller.workspace,
+            onSaveSnapshot: { controller.saveReceipt($0) })
     }
     @MainActor static func settle() async { for _ in 0..<8 { await Task.yield() }; try? await Task.sleep(for: .milliseconds(15)) }
     @MainActor static func until(_ condition: () async -> Bool) async { for _ in 0..<500 { if await condition() { return }; try? await Task.sleep(for: .milliseconds(10)) }; fatalError("Synthetic operation did not settle") }

@@ -176,7 +176,8 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
                 onTranslate: { [weak self] in self?.retryTranslation() }, onTranslateClipboard: { [weak self] in self?.translateClipboard() },
                 onCancelTranslation: { [weak self] in self?.cancelTranslation() }, onClearWaiting: { [weak self] in self?.clearWaitingTranslations() },
                 onCopyReceipt: { [weak self] in guard let self else { return }; self.copyReceipt(self.presentation.expandedReceipt) },
-                onSaveReceipt: { [weak self] in guard let self else { return }; self.saveReceipt(self.presentation.expandedReceipt) }))
+                onSaveReceipt: { [weak self] in guard let self else { return }; self.saveReceipt(self.presentation.expandedReceipt) },
+                onSaveSnapshot: { [weak self] in self?.saveReceipt($0) }))
             self.panel = panel
             // Clamp the titled window as well as its content to the available desktop.
             var windowFrame = panel.frame

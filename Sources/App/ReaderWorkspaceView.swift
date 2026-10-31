@@ -31,6 +31,7 @@ struct ReaderWorkspaceView: View {
     var onClearWaiting: () -> Void = {}
     var onCopyReceipt: () -> Void = {}
     var onSaveReceipt: () -> Void = {}
+    var onSaveSnapshot: ((ReaderReceiptSnapshot) -> Void)? = nil
     @MainActor init(reader: ReaderModel, library: ReaderLibraryModel, book: ReaderBookModel, books: ReaderBookLibraryModel,
          translation: ReaderTranslationModel? = nil,
          presentation: ReaderPresentationModel? = nil, state: ReaderWorkspaceState? = nil,
@@ -57,6 +58,7 @@ struct ReaderWorkspaceView: View {
          onClearWaiting: @escaping () -> Void = {},
          onCopyReceipt: @escaping () -> Void = {},
          onSaveReceipt: @escaping () -> Void = {},
+         onSaveSnapshot: ((ReaderReceiptSnapshot) -> Void)? = nil,
          showingBook: Bool = false) {
         let translation = translation ?? ReaderTranslationModel()
         self.reader = reader; self.library = library; self.book = book; self.books = books; self.translation = translation
@@ -91,6 +93,7 @@ struct ReaderWorkspaceView: View {
         self.onClearWaiting = onClearWaiting
         self.onCopyReceipt = onCopyReceipt
         self.onSaveReceipt = onSaveReceipt
+        self.onSaveSnapshot = onSaveSnapshot
     }
     private var externalReadingBusy: Bool { presentation.captureState != .idle || book.isBusy || book.hasPendingWork || translation.hasPendingWork }
     private var externalBookBusy: Bool { presentation.captureState != .idle || reader.isBusy || reader.hasPendingWork || translation.hasPendingWork }
@@ -117,16 +120,8 @@ struct ReaderWorkspaceView: View {
                 }.pickerStyle(.segmented).padding(.horizontal, 20).padding(.top, 12)
             }
             ZStack {
-                ReaderView(model: reader, library: library, onSelection: onSelection, onClipboard: onClipboard,
-                    onScreen: onScreen, onVideo: onVideo, onMediaFile: onMediaFile, onNext: onNext,
-                    onCancel: onCancel, onClose: onClose, onBook: onBook, externalBusy: externalReadingBusy, onRetry: onRetry, onSource: { state.focusSource($0, in: .summary) }, embedded: true)
-                    .workspaceDestination(isActive(.summary))
-                ReaderBookView(model: book, library: books, onChoose: onBook,
-                    onBack: { state.navigate(.summary) }, onLibrary: { state.showLibrary(category: .books) }, onClose: onClose,
-                    externalBusy: externalBookBusy, onSummarizeSelection: onSummarizeSelection, onSummarizeBook: onSummarizeBook,
-                    onAskSelection: onAskSelection, onAskBook: onAskBook,
-                    firstPageDraft: $state.firstPage, lastPageDraft: $state.lastPage, onSource: { state.focusSource($0, in: .book) }, embedded: true)
-                    .workspaceDestination(isActive(.book))
+                readingControls.workspaceDestination(isActive(.summary))
+                bookControls.workspaceDestination(isActive(.book))
                 ReaderTranslationView(model: translation, onTranslate: onTranslate, onClipboard: onTranslateClipboard,
                     onCancel: onCancelTranslation, onClearWaiting: onClearWaiting, onClose: onClose, onSource: { state.focusSource($0, in: .translation) }, embedded: true)
                     .workspaceDestination(isActive(.translation))
@@ -147,6 +142,28 @@ struct ReaderWorkspaceView: View {
             }
         }.background(Color.radioCream).foregroundStyle(Color.radioInk)
             .tint(Color(red: 0.27, green: 0.36, blue: 0.25)).preferredColorScheme(.light)
+    }
+    var readingControls: ReaderView {
+        ReaderView(model: reader, library: library, onSelection: onSelection, onClipboard: onClipboard,
+                    onScreen: onScreen, onVideo: onVideo, onMediaFile: onMediaFile, onNext: onNext,
+                    onCancel: onCancel, onClose: onClose, onBook: onBook, externalBusy: externalReadingBusy, onRetry: onRetry, onSave: embeddedSave(.summary), saveFeedback: embeddedFeedback(.summary), onSource: { state.focusSource($0, in: .summary) }, embedded: true, accessibilityActive: isActive(.summary), localize: localize)
+
+    }
+    var bookControls: ReaderBookView {
+        ReaderBookView(model: book, library: books, onChoose: onBook,
+                    onBack: { state.navigate(.summary) }, onLibrary: { state.showLibrary(category: .books) }, onClose: onClose,
+                    externalBusy: externalBookBusy, onSave: embeddedSave(.book), saveFeedback: embeddedFeedback(.book), onSummarizeSelection: onSummarizeSelection, onSummarizeBook: onSummarizeBook,
+                    onAskSelection: onAskSelection, onAskBook: onAskBook,
+                    firstPageDraft: $state.firstPage, lastPageDraft: $state.lastPage, onSource: { state.focusSource($0, in: .book) }, embedded: true, accessibilityActive: isActive(.book))
+
+    }
+    private func embeddedSave(_ destination: ReaderPresentationModel.Destination) -> (() -> Void)? {
+        guard let onSaveSnapshot else { return nil }
+        return { if let snapshot = presentation.snapshotForDestination(destination) { onSaveSnapshot(snapshot) } }
+    }
+    private func embeddedFeedback(_ destination: ReaderPresentationModel.Destination) -> (() -> String?)? {
+        guard onSaveSnapshot != nil else { return nil }
+        return { presentation.snapshotForDestination(destination).flatMap { state.saveFeedback(for: $0) } }
     }
     private func isActive(_ destination: ReaderPresentationModel.Destination) -> Bool {
         presentation.destination == destination && presentation.expandedReceipt == nil

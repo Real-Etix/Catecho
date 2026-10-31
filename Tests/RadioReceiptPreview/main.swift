@@ -7,8 +7,20 @@ import Vision
         precondition(RadioReceiptPreview.isFixtureProcess, "Fixture settings must use the isolated login-service adapter")
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
+        if CommandLine.arguments.contains("--review-metadata") { try await receiptMetadata(); return }
+        if CommandLine.arguments.contains("--review-language") { try await stagedSummaryLanguage(); return }
+        try await receiptMetadata()
+        try await stagedSummaryLanguage()
         try await citationFocus()
         try await renderStabilizationDeadline()
+        let idle = try await RadioReceiptPreview.Session.make(.idle)
+        precondition(idle.controller.presentation.receipt == nil, "Fresh static idle must remain empty")
+        try await idle.prepare(.article)
+        let retainedID = idle.controller.presentation.receipt!.id
+        try await idle.prepare(.idle)
+        precondition(idle.controller.presentation.receipt?.id == retainedID, "Interactive idle is accurately labelled as retaining the preceding result")
+        await idle.shutdown()
+        print("PASS fresh idle remains empty; interactive idle retains its explicitly labelled previous result")
         let session = try await RadioReceiptPreview.Session.make(.article)
         precondition(!session.controller.integrationEnabled)
         let id = session.controller.presentation.receipt!.id
@@ -66,6 +78,69 @@ import Vision
         precondition(completedWithoutManualRelease, "Quit must drain generated capture cleanup without a manual fixture change")
         print("PASS generated capture cancellation drains on Quit without a manual fixture change")
         print("PASS synthetic typed fixture coverage: partial/Q&A/translation/capture ownership and compact fallbacks")
+    }
+    @MainActor static func receiptMetadata() async throws {
+        let document = ReaderBookPreview.document(format: .pdf)
+        let plan = try ReaderBookPlan.make(document: document, unitIDs: [1, 2, 3])
+        let note = ReaderSummary(tldr: "Keep exact evidence close.", points: [.init(text: "Check original code.", sourceIDs: [1])])
+        let snapshots = try [false, true].map { complete in
+            let chunks = plan.chunks.prefix(complete ? plan.chunks.count : 1).map { chunk in
+                ReaderBookChunkResult(chunk: chunk, summary: .init(tldr: "Section summary.", points: [.init(text: "Evidence", sourceIDs: chunk.sourceIDs)]))
+            }
+            return try ReaderReceiptSnapshot.book(id: complete ? "complete" : "partial", document: document,
+                result: .init(schemaVersion: 1, documentID: document.id, unitIDs: [1, 2, 3], language: "en", chunks: chunks, overview: complete ? note : nil))
+        }
+        for snapshot in snapshots {
+            for height: CGFloat in [72, 96, 170, 200, 229, 280] {
+                for previous in [false, true] {
+                    let layout = ReaderReceiptLayout(anchor: CGRect(x: 0, y: 0, width: 54, height: 126),
+                        visibleFrame: CGRect(x: 0, y: 0, width: 900, height: height + 444), left: true,
+                        hasReceipt: true, preferredPaperHeight: height)
+                    let lines = try await mountedLines(ReaderReceiptView(snapshot: snapshot, layout: layout, previous: previous),
+                        size: CGSize(width: 286, height: height), name: "metadata-\(snapshot.id)-\(Int(height))-\(previous)")
+                    let text = lines.joined(separator: " ").lowercased()
+                    print("Metadata \(snapshot.id)/\(height)/previous=\(previous): \(text)"); fflush(stdout)
+                    precondition(text.contains("book receipt"), "Every size and previous variant must retain result kind")
+                    precondition(text.contains("physical pages") && (text.contains("1-3") || text.contains("1–3")), "Actual covered page range must survive short paper")
+                    precondition(text.contains("missing readable text") && text.contains("1"), "Complete or partial summaries must disclose unreadable selected locations")
+                    if !snapshot.completeness.isComplete {
+                        precondition(text.contains("incomplete") && text.contains("1/2"), "Compact paper must disclose incomplete extraction coverage")
+                    }
+                    if previous { precondition(text.contains("previous result"), "Previous status cannot replace kind") }
+                }
+            }
+        }
+        let question = try await RadioReceiptPreview.Session.make(.question)
+        let layout = question.layout
+        let lines = try await mountedLines(ReaderReceiptView(snapshot: question.controller.presentation.receipt!, layout: layout),
+            size: CGSize(width: 286, height: layout.paperHeight), name: "metadata-question")
+        precondition(lines.joined(separator: " ").contains("Book answer") && !lines.joined(separator: " ").contains("TLDR"), "Completed book answers cannot be labelled TLDR")
+        await question.shutdown()
+        print("PASS native receipt metadata: kind/scope/previous/incomplete/extraction at 72/96/170/200/229/280 and explicit Book answer")
+    }
+    @MainActor static func stagedSummaryLanguage() async throws {
+        let sample = try await RadioReceiptPreview.Session.make(.article)
+        let controller = sample.controller, id = sample.controller.presentation.receipt!.id
+        controller.workspace.navigate(.summary)
+        controller.model.stageLanguage("zh-Hans")
+        let calls = await sample.provider.calls
+        let lines = try await mountedLines(RadioReceiptPreview.workspace(sample), size: CGSize(width: 620, height: 690), name: "summary-staged-language")
+        let text = lines.joined(separator: " ")
+        print("Staged Summary visible text: \(text)"); fflush(stdout)
+        precondition(text.contains("Result language") && text.contains("English"), "Summary controls must label the actual retained result language")
+        precondition(text.contains("New target selected") && text.contains("Retry"), "Summary must explain the staged target until explicit Retry")
+        let after = await sample.provider.calls
+        precondition(calls == after && controller.model.resultLanguage == "en" && controller.presentation.receipt?.id == id, "Target changes must retain result identity and must not infer")
+        await sample.shutdown()
+        print("PASS native Summary actual-language label and staged-target notice without inference or receipt relabelling")
+    }
+    @MainActor static func mountedLines<Content: View>(_ content: Content, size: CGSize, name: String) async throws -> [String] {
+        let host = NSHostingView(rootView: content)
+        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -2000, y: -2000), size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false; window.contentView = host; host.frame = CGRect(origin: .zero, size: size)
+        window.orderFront(nil); defer { window.close() }
+        try await RadioReceiptPreview.settleNativeLayout(host)
+        return try visibleLines(host, name: name)
     }
     @MainActor static func citationFocus() async throws {
         for (scenario, sourceID) in [(RadioReceiptPreview.Scenario.translation, 2), (.book, 1)] {

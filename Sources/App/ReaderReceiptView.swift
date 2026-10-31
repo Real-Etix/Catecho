@@ -11,28 +11,51 @@ struct ReaderReceiptView: View {
     var feedProgress: CGFloat = 1
     private var compact: Bool { layout.style == .compact }
     private var short: Bool { layout.paperHeight < 230 }
-    private var previewLines: Int { compact ? 1 : min(ReaderReceiptLayout.previewLineLimit, max(1, Int((layout.paperHeight - 170) / 18))) }
+    private var status: String? {
+        var parts: [String] = []
+        if previous { parts.append(localize("Previous result")) }
+        if !snapshot.completeness.isComplete {
+            parts.append(localize("Incomplete result") + " \(snapshot.completeness.processedSources)/\(snapshot.completeness.totalSources)")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+    private var missing: String? {
+        let count = snapshot.completeness.missingLocations.count
+        return count == 0 ? nil : localize("Missing readable text") + ": \(count)"
+    }
+    private var previewLines: Int {
+        // Reserve the facts first, including a second scope line for long ranges.
+        let metadata = 28 + (compact ? 0 : 12) + (status == nil ? 0 : 14) + (missing == nil ? 0 : 14)
+        let fixed = metadata + (short ? 0 : 52) + (compact ? 16 : 70)
+        return min(ReaderReceiptLayout.previewLineLimit, max(0, Int((layout.paperHeight - CGFloat(fixed)) / 18)))
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if compact {
-                HStack { Text("CATECHO").tracking(1); Spacer(); Text(localize(previous ? "Previous result" : kind)) }.font(.system(size: 10, weight: .semibold, design: .monospaced))
-                Text(snapshot.preview).font(.custom("Menlo", size: 12)).lineLimit(1).padding(.top, 7)
-                Text(language + " · " + scope).font(.system(size: 9, design: .monospaced)).lineLimit(1).padding(.top, 5)
-            } else {
-                VStack(spacing: 4) {
-                    Text("CATECHO").font(.system(size: 17, weight: .semibold, design: .monospaced)).tracking(3)
-                    Text(localize(previous ? "Previous result" : kind)).font(.system(size: 10, design: .monospaced)).tracking(0.8)
-                }.frame(maxWidth: .infinity)
-                if !short { Text(scope).font(.system(size: 9, design: .monospaced)).lineLimit(1).frame(maxWidth: .infinity).padding(.top, 8) }
-                rule.padding(.top, 10)
-                HStack {
-                    Text(localize(snapshot.completeness.isComplete ? (snapshot.kind == .translation ? "Translation" : "TLDR") : "Incomplete result"))
-                    Spacer(minLength: 4)
-                    Text(language).lineLimit(1)
-                }.font(.system(size: 10, weight: .medium, design: .monospaced)).padding(.vertical, 6)
-                rule
-                Text(snapshot.preview).font(.custom("Menlo", size: 13)).lineSpacing(4).lineLimit(previewLines)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10)
+            if !short {
+                Text("CATECHO").font(.system(size: 17, weight: .semibold, design: .monospaced)).tracking(3)
+                    .frame(maxWidth: .infinity).padding(.bottom, 10)
+                rule.padding(.bottom, 8)
+            }
+            VStack(alignment: .leading, spacing: compact ? 2 : 4) {
+                HStack(spacing: 4) {
+                    Text(localize(kind)).fontWeight(.semibold)
+                    Spacer(minLength: 2)
+                    Text(language)
+                }.font(.system(size: 10, design: .monospaced))
+                Text(scope).lineLimit(compact ? 1 : 2)
+                if let status { Text(status).lineLimit(1) }
+                if let missing { Text(missing).lineLimit(1) }
+            }.font(.system(size: 9, design: .monospaced))
+                .fixedSize(horizontal: false, vertical: true).layoutPriority(1)
+            if previewLines > 0 {
+                if !short {
+                    Text(localize(snapshot.kind == .bookAnswer ? "Book answer" : snapshot.kind == .translation ? "Translation" : "TLDR"))
+                        .font(.system(size: 10, weight: .medium, design: .monospaced)).padding(.top, 8)
+                }
+                Text(snapshot.preview).font(.custom("Menlo", size: compact ? 12 : 13)).lineSpacing(compact ? 0 : 4).lineLimit(previewLines)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.top, compact ? 4 : 8)
+            }
+            if !compact {
                 Spacer(minLength: 6)
                 rule
                 HStack(spacing: 5) {
@@ -45,12 +68,11 @@ struct ReaderReceiptView: View {
                         Menu("…") { ForEach(snapshot.citedSourceIDs, id: \.self) { id in Button("\(id)") { onSource(id) } } }.menuStyle(.borderlessButton).fixedSize()
                     }
                     Spacer(minLength: 0)
-                    if !snapshot.completeness.isComplete { Text("\(snapshot.completeness.processedSources)/\(snapshot.completeness.totalSources)") }
                 }.font(.system(size: 10, design: .monospaced)).padding(.top, 7)
                 if !short { Text(localize("End of preview")).font(.system(size: 9, design: .monospaced)).tracking(1).frame(maxWidth: .infinity).padding(.top, 10) }
             }
         }
-        .padding(.horizontal, 18).padding(.top, compact ? 10 : 19).padding(.bottom, compact ? 8 : 20)
+        .padding(.horizontal, 18).padding(.vertical, compact ? 8 : 16)
         .frame(width: layout.paperFrame.width, height: layout.paperHeight, alignment: .topLeading)
         .foregroundStyle(Color(red: 0.20, green: 0.22, blue: 0.18))
         .background {
@@ -73,11 +95,30 @@ struct ReaderReceiptView: View {
     private var language: String { ["en": "English", "zh-Hans": "简体中文", "zh-Hant": "繁體中文", "source": localize("Source language")][snapshot.language] ?? snapshot.language }
     private var scope: String {
         switch snapshot.scope {
-        case .capture(let kind): localize(kind == .transcript ? "Transcript only · visual frames excluded" : kind.rawValue.capitalized)
-        case .translation(let kind): localize(kind == .clipboard ? "Copied text only" : "Selected text only")
-        case .book(_, let locations): locations.joined(separator: " · ")
+        case .capture(let kind): return localize(kind == .transcript ? "Transcript only · visual frames excluded" : kind.rawValue.capitalized)
+        case .translation(let kind): return localize(kind == .clipboard ? "Copied text only" : "Selected text only")
+        case .book(let unitIDs, let locations):
+            let document: ReaderBookDocument
+            switch snapshot.detail {
+            case .book(let value, _), .question(let value, _): document = value
+            default: return locations.joined(separator: " · ")
+            }
+            // Numeric ranges preserve the actual selected locations without long
+            // chapter titles crowding coverage off the short paper. Full locators
+            // remain available unchanged in the immutable expanded detail.
+            return localize(document.format == .pdf ? "Physical pages" : "Sections") + " " + ranges(unitIDs)
         }
     }
+    private func ranges(_ ids: [Int]) -> String {
+        var groups: [ClosedRange<Int>] = []
+        for id in ids {
+            if let last = groups.last, last.upperBound + 1 == id {
+                groups[groups.count - 1] = last.lowerBound...id
+            } else { groups.append(id...id) }
+        }
+        return groups.map { $0.lowerBound == $0.upperBound ? "\($0.lowerBound)" : "\($0.lowerBound)–\($0.upperBound)" }.joined(separator: ", ")
+    }
+
 }
 private struct ReceiptTear: Shape {
     func path(in rect: CGRect) -> Path {

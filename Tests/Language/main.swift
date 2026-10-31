@@ -44,6 +44,9 @@ import Foundation
         let record = TranslatedArticle(title: "owner/repository", excerpt: "英文說明")
         try! cache.save(record, key: request.key)
         precondition(cache.load(request.key) == record && cache.load(simplified.key) == nil)
+        for key in ["New target selected. Choose Retry to generate a new result.", "Physical pages", "Sections"] {
+            precondition(RadioLanguage.simplified.readerText(key) != key && RadioLanguage.traditional.readerText(key) != key, "Receipt metadata and staged Summary notices must follow UI language")
+        }
         print("PASS language resolution, Chinese catalog, unchanged identifiers, complete replies and translation cache isolation")
     }
 }

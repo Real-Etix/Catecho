@@ -288,7 +288,7 @@ enum RadioReceiptPreview {
         let new = fixtures.addItem(withTitle: "Print new generated result", action: #selector(MenuTarget.newReading), keyEquivalent: "n"); new.target = target
         fixtures.addItem(.separator())
         for value in Scenario.allCases {
-            let item = fixtures.addItem(withTitle: value.rawValue, action: #selector(MenuTarget.choose(_:)), keyEquivalent: "")
+            let item = fixtures.addItem(withTitle: value == .idle ? "idle · retained previous result" : value.rawValue, action: #selector(MenuTarget.choose(_:)), keyEquivalent: "")
             item.target = target; item.representedObject = value.rawValue
         }
         let item = NSMenuItem(title: "Synthetic fixtures", action: nil, keyEquivalent: ""); item.submenu = fixtures; menu.addItem(item)

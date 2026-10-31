@@ -17,13 +17,24 @@ struct ReaderView: View {
     var externalBusy = false
     var onRetry: (() -> Void)? = nil
     private let sage = Color(red: 0.86, green: 0.89, blue: 0.80)
-    var libraryFeedback: String? { library.error ?? library.status(for: model) }
+    var onSave: (() -> Void)? = nil
+    var saveFeedback: (() -> String?)? = nil
+    var libraryFeedback: String? {
+        if let saveFeedback { return saveFeedback() }
+        return library.error ?? library.status(for: model)
+    }
+    @MainActor func saveIfAvailable() {
+        guard !library.isBusy, !model.isBusy else { return }
+        if let onSave { onSave() } else { library.save(reader: model) }
+    }
     @MainActor func retryIfAvailable() {
         guard !externalBusy, !model.isBusy else { return }
         if let onRetry { onRetry() } else { model.retry() }
     }
     var onSource: ((Int) -> Void)? = nil
     var embedded = false
+    var accessibilityActive = true
+    var localize: (String) -> String = { $0 }
     var body: some View {
         Group {
             if library.isPresented && !embedded { ReaderLibraryView(model: library, reader: model, onClose: onClose, onBooks: onBooksLibrary, externalBusy: externalBusy) }
@@ -55,12 +66,13 @@ struct ReaderView: View {
                 Text(model.document?.capture.kind.rawValue.capitalized ?? (model.isPreparingMedia ? "Media transcript" : "Choose an excerpt"))
                     .font(.system(size: 11, weight: .semibold)).textCase(.uppercase)
                 Spacer()
-                Picker("Output", selection: Binding(get: { model.language }, set: { model.stageLanguage($0) })) {
+                Picker(selection: Binding(get: { model.language }, set: { model.stageLanguage($0) })) {
                     Text("Source language").tag("source")
                     Text("English").tag("en")
                     Text("简体中文").tag("zh-Hans")
                     Text("繁體中文").tag("zh-Hant")
-                }.frame(width: 195).disabled(model.isBusy || externalBusy)
+                } label: { Text(accessibilityActive ? "Output" : "").accessibilityHidden(!accessibilityActive) }
+                .accessibilityHidden(!accessibilityActive).frame(width: 195).disabled(model.isBusy || externalBusy)
             }.padding(10).background(sage, in: RoundedRectangle(cornerRadius: 6))
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
@@ -80,6 +92,11 @@ struct ReaderView: View {
                         if model.canRetry { Button("Retry", action: retryIfAvailable).disabled(model.isBusy || externalBusy) }
                     }
                     if let summary = model.summary {
+                        Text(localize("Result language") + ": " + (model.resultLanguage == "source" ? localize("Source language") : ReaderTranslationPreview.languageName(model.resultLanguage ?? model.language)))
+                            .font(.system(size: 12, weight: .semibold))
+                        if model.language != model.resultLanguage {
+                            Text(localize("New target selected. Choose Retry to generate a new result.")).font(.system(size: 12))
+                        }
                         Text("TLDR").font(.system(size: 11, weight: .bold)).padding(.top, 2)
                         Text(summary.tldr).font(.system(size: 17, design: .serif)).lineSpacing(4)
                         Text("Key points").font(.system(size: 13, weight: .semibold)).padding(.top, 5)
@@ -120,7 +137,7 @@ struct ReaderView: View {
             }
             HStack {
                 if model.summary != nil {
-                    Button("Save") { library.save(reader: model) }.disabled(library.isBusy || model.isBusy).keyboardShortcut("s", modifiers: .command)
+                    Button("Save", action: saveIfAvailable).disabled(library.isBusy || model.isBusy).keyboardShortcut("s", modifiers: .command)
                     Button("Copy summary") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(model.copyText, forType: .string) }
                     Button("Retry", action: retryIfAvailable).disabled(model.isBusy || externalBusy)
                 } else if model.canRetry && !model.isBusy && model.error == nil {

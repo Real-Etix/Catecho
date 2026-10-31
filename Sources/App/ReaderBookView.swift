@@ -8,6 +8,16 @@ struct ReaderBookView: View {
     var onLibrary: () -> Void = {}
     var onClose: () -> Void = {}
     var externalBusy = false
+    var onSave: (() -> Void)? = nil
+    var saveFeedback: (() -> String?)? = nil
+    var libraryFeedback: String? {
+        if let saveFeedback { return saveFeedback() }
+        return library.feedback(for: model)
+    }
+    @MainActor func saveIfAvailable() {
+        guard !library.isBusy, !model.isBusy, !model.questions.isBusy, !externalBusy else { return }
+        if let onSave { onSave() } else { library.save(book: model) }
+    }
     var onSummarizeSelection: (() -> Void)? = nil
     var onSummarizeBook: (() -> Void)? = nil
     var onAskSelection: (() -> Void)? = nil
@@ -30,6 +40,7 @@ struct ReaderBookView: View {
     @State private var missingExpanded = false
     var onSource: ((Int) -> Void)? = nil
     var embedded = false
+    var accessibilityActive = true
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !embedded {
@@ -46,15 +57,17 @@ struct ReaderBookView: View {
             HStack {
                 Button("Book…", action: onChoose).disabled(model.isBusy || model.questions.isBusy || externalBusy)
                 Spacer()
-                Picker("Output", selection: Binding(get: { model.language }, set: { model.changeLanguage($0) })) {
+                Picker(selection: Binding(get: { model.language }, set: { model.changeLanguage($0) })) {
                     Text("Source language").tag("source"); Text("English").tag("en")
                     Text("简体中文").tag("zh-Hans"); Text("繁體中文").tag("zh-Hant")
-                }.frame(width: 230).disabled(model.isBusy || model.questions.isBusy || externalBusy)
+                } label: { Text(accessibilityActive ? "Output" : "").accessibilityHidden(!accessibilityActive) }
+                .accessibilityHidden(!accessibilityActive).frame(width: 230).disabled(model.isBusy || model.questions.isBusy || externalBusy)
             }
-            Picker("Book mode", selection: Binding(get: { model.pane }, set: { model.selectPane($0) })) {
+            Picker(selection: Binding(get: { model.pane }, set: { model.selectPane($0) })) {
                 Text("Summary").tag(ReaderBookModel.Pane.summary)
                 Text("Ask").tag(ReaderBookModel.Pane.ask)
-            }.pickerStyle(.segmented).disabled(model.isBusy || model.questions.isBusy)
+            } label: { Text(accessibilityActive ? "Book mode" : "").accessibilityHidden(!accessibilityActive) }
+            .accessibilityHidden(!accessibilityActive).pickerStyle(.segmented).disabled(model.isBusy || model.questions.isBusy)
             if externalBusy { Text("Finish or cancel the current reading before starting book work.").font(.system(size: 12)) }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
@@ -116,9 +129,9 @@ struct ReaderBookView: View {
             }
             Divider()
             if model.pane == .summary {
-            if let feedback = library.feedback(for: model) { Text(feedback).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true) }
+            if let feedback = libraryFeedback { Text(feedback).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true) }
             HStack {
-                if model.result != nil { Button("Save") { library.save(book: model) }.keyboardShortcut("s", modifiers: .command).disabled(library.isBusy || model.isBusy || model.questions.isBusy || externalBusy) }
+                if model.result != nil { Button("Save", action: saveIfAvailable).keyboardShortcut("s", modifiers: .command).disabled(library.isBusy || model.isBusy || model.questions.isBusy || externalBusy) }
                 Spacer()
                 Button(model.result?.isComplete == false && !model.restoredPartial ? "Retry selection" : "Summarize selection", action: summarizeSelectionIfAvailable).disabled(model.isBusy || model.questions.isBusy || externalBusy || model.estimate == nil)
                 Button("Summarize book", action: summarizeBookIfAvailable).disabled(model.isBusy || model.questions.isBusy || externalBusy || model.bookPlan == nil)
