@@ -40,6 +40,7 @@ actor RadioTranslationGate: ReaderTranslating {
     @MainActor static func main() async throws {
         faceCompletion()
         try await stagedSources()
+        try await unstagedLanguageRoutes()
         try await captureOwnership()
         let provider = RadioReceiptProvider()
         let controller = ReaderController(provider: provider, integrationEnabled: false)
@@ -203,6 +204,60 @@ actor RadioTranslationGate: ReaderTranslating {
         gate.finish(); await until { !controller.hasPendingCaptureWork }
         await controller.shutdown()
         print("PASS all-source stepping has zero capture/backend calls, explicit staged dispatch, language lanes, waiting preservation and Cancel ownership")
+    }
+    @MainActor static func unstagedLanguageRoutes() async throws {
+        let provider = RadioReceiptProvider(), translator = RadioTranslationGate()
+        let controller = ReaderController(provider: provider, integrationEnabled: false, translationProvider: translator)
+        let actions = ReaderRadioActions(controller: controller)
+        controller.book.changeLanguage("zh-Hant")
+        try controller.submitTranslation(.init(kind: .selection, title: "Incoming translation", text: "Synthetic selected text.", sourceURL: nil))
+        await until { await translator.calls == 1 }
+        precondition(controller.presentation.destination == .translation && actions.primaryLabel == "Cancel")
+        precondition(actions.outputLanguage == "zh-Hans" && !actions.allowsSourceLanguage,
+            "Unstaged incoming translation must display its target and exclude Source language")
+        precondition(actions.sourceLabel == ReaderRadioActions.Source.translation.label && actions.sourceIndex == 6,
+            "Unstaged translation must display the translation source on the dial")
+        controller.workspace.navigate(.book)
+        actions.stageLanguage("en"); actions.stageLanguage("source")
+        precondition(actions.outputLanguage == "en" && !actions.allowsSourceLanguage && controller.translation.target == "en",
+            "Unstaged language controls follow active translation ownership and retain valid targets despite navigation")
+        precondition(controller.model.language == "source" && controller.book.language == "zh-Hant")
+        actions.performPrimary(); await translator.finish()
+        await until { !controller.translation.hasPendingWork }
+        precondition(actions.outputLanguage == "zh-Hant" && actions.allowsSourceLanguage,
+            "After translation cleanup, unstaged controls must follow the current book route")
+        precondition(actions.sourceLabel == ReaderRadioActions.Source.book.label && actions.sourceIndex == 5,
+            "Unstaged book navigation must display the book source on the dial")
+        actions.stageLanguage("zh-Hans")
+        precondition(controller.book.language == "zh-Hans" && controller.model.language == "source" && controller.translation.target == "en")
+        controller.workspace.navigate(.summary); actions.stageLanguage("en")
+        actions.chooseSource(.translation) // Integration disabled: remember the explicit choice without clipboard access.
+        controller.workspace.navigate(.book)
+        precondition(actions.outputLanguage == "zh-Hans" && actions.allowsSourceLanguage,
+            "A remembered explicit translation source must not override a later book route")
+        actions.stageLanguage("source")
+        precondition(controller.book.language == "source" && controller.translation.target == "en")
+        controller.workspace.navigate(.translation)
+        precondition(actions.outputLanguage == "en" && !actions.allowsSourceLanguage)
+        actions.stageLanguage("zh-Hant")
+        controller.workspace.navigate(.summary)
+        precondition(actions.outputLanguage == "en" && actions.allowsSourceLanguage,
+            "Unstaged controls must keep following subsequent navigation rather than the remembered source")
+        precondition(actions.sourceLabel == ReaderRadioActions.Source.selection.label && actions.sourceIndex == 0)
+        actions.stageLanguage("zh-Hans")
+        precondition(controller.model.language == "zh-Hans" && controller.translation.target == "zh-Hant")
+        controller.workspace.navigate(.book)
+        actions.stepSource(1)
+        precondition(actions.selectedSource == .translation && actions.sourceIndex == 6,
+            "Stepping an unstaged book route must advance from book, not the remembered source")
+        precondition(actions.outputLanguage == "zh-Hant" && !actions.allowsSourceLanguage,
+            "An explicitly staged source still overrides the current navigation for language controls")
+        actions.stageLanguage("en")
+        precondition(controller.translation.target == "en" && controller.model.language == "zh-Hans")
+        let calls = await provider.calls, translationCalls = await translator.calls
+        precondition(calls == 0 && translationCalls == 1, "Language staging and navigation must not start extra inference")
+        await controller.shutdown()
+        print("PASS unstaged translation/book language routes, active ownership, remembered-source navigation and explicit staging")
     }
     @MainActor static func captureOwnership() async throws {
         precondition(RadioLanguage.simplified.readerText("Capturing screen area…") == "正在捕获屏幕区域…")

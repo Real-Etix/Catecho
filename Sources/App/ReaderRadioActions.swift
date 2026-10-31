@@ -22,10 +22,21 @@ import SwiftUI
     @Published private(set) var selectedSource: Source = .selection
     @Published var faceState = ReaderRadioFaceState()
     private var sourceStaged = false
-    var sourceIndex: Int { Source.allCases.firstIndex(of: selectedSource) ?? 0 }
-    var sourceLabel: String { selectedSource.label }
+    var sourceIndex: Int { Source.allCases.firstIndex(of: displayedSource) ?? 0 }
+    var sourceLabel: String { displayedSource.label }
     private var selectedDestination: ReaderPresentationModel.Destination {
         switch selectedSource { case .book: .book; case .translation: .translation; default: .summary }
+    }
+    // Input staging is independent of the active operation's Cancel ownership.
+    private var inputDestination: ReaderPresentationModel.Destination {
+        sourceStaged ? selectedDestination : operationDestination
+    }
+    private var displayedSource: Source {
+        switch inputDestination {
+        case .book: .book
+        case .translation: .translation
+        default: selectedDestination == .summary ? selectedSource : .selection
+        }
     }
     var controlDestination: ReaderPresentationModel.Destination {
         controller.workspace.operationDestination ?? (sourceStaged ? selectedDestination : presentation.destination)
@@ -47,7 +58,7 @@ import SwiftUI
     }
     func setMode(_ mode: ReaderPresentationModel.Mode) { presentation.setMode(mode) }
     func stageLanguage(_ value: String) {
-        switch selectedDestination {
+        switch inputDestination {
         case .translation: controller.translation.changeTarget(value)
         case .book: controller.book.changeLanguage(value)
         default: controller.model.stageLanguage(value)
@@ -133,9 +144,9 @@ extension ReaderRadioActions {
         case .summary: return controller.model.document.map { $0.capture.kind == .transcript ? "Transcript only · visual frames excluded" : $0.capture.kind.rawValue.capitalized } ?? "Chrome pages use Read with Catecho"
         }
     }
-    var allowsSourceLanguage: Bool { selectedDestination != .translation }
+    var allowsSourceLanguage: Bool { inputDestination != .translation }
     var outputLanguage: String {
-        switch selectedDestination {
+        switch inputDestination {
         case .translation: controller.translation.target
         case .book: controller.book.language
         default: controller.model.language
