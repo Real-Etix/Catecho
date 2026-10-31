@@ -8,6 +8,8 @@
 
 **Tech Stack:** SwiftUI/AppKit, macOS 14+, native Swift fixture tests, existing shell build scripts. No new runtime dependency.
 
+**Completion (2026-10-31):** Tasks 1–4 complete. Implementation/scoped reviews: `79e13a4`, `40154a4`, `0c95d76`; root acceptance and build preparation: `8ca5c3c`. Independent whole-stage review of `267cae7..8ca5c3c` approved with no findings. [Stage status](../../reader/READER-CONTROLS-STATUS.md) records exact test evidence, native acceptance limits and verified 0.15.0/build32 artifacts. Feature branch/worktree and running 0.14 preserved; no activation performed.
+
 ## Global Constraints
 
 - Source selection, navigation, hover, tearing and moving never start capture or inference. Only explicit primary actions do.

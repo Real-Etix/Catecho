@@ -4,7 +4,7 @@ Updated 2026-10-31 (Asia/Shanghai). Base `267cae7`; branch `feat/radio-reader-re
 
 User approved the third generated image and added that receipt reveal must wait for the completed return flip. [Approved design](../superpowers/specs/2026-10-31-reader-dial-tear-design.md), [implementation plan](../superpowers/plans/2026-10-31-reader-dial-tear.md).
 
-Implementation and scoped reviews are complete through `0c95d76`. The 0.15.0/build32 app, render matrix and verified ZIP are prepared. Root acceptance below is complete within the stated limits; whole-stage review is the remaining delivery gate. The user's running 0.14 app and Chrome/Service registration remain unchanged. No new setup permissions are needed for these presentation changes.
+Implementation, root acceptance and independent whole-stage review are complete. Review of `267cae7..8ca5c3c` found no Critical, Important or Minor issues. The **0.15.0/build32** app, render matrix and verified ZIP are ready for local testing. The user's running 0.14 app and Chrome/Service registration remain unchanged. No new setup permissions are needed for these presentation changes.
 
 ## Implementation evidence
 
@@ -16,6 +16,8 @@ Implementation and scoped reviews are complete through `0c95d76`. The 0.15.0/bui
 | Final build and general regressions | `./build.sh dist/reader-controls-preview` passed. The interrupted general run completed 131 PASS checks through DiscoveryModel; a continuation of the unchanged `test.sh` from Webpage through CodexLifetime exited zero with 187 more, totaling 318. No logged failures or compiler warnings. |
 
 Reports/logs are retained locally under `.superpowers/sdd/reader-controls-*`; historical task evidence is not substituted for the checks described here.
+
+The final whole-stage report is `.superpowers/sdd/reader-controls-final-review.md`. It reviewed the integrated timing, source routing, casing/feed and detached ownership against the approved design and execution records. No further code changes or duplicate test runs were required. The subsequent completion commit updates only status/plan documentation.
 
 ## Native acceptance
 

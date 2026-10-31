@@ -1,6 +1,6 @@
 # Reading with the radio and receipt
 
-The next Reader build, 0.15.0/build32, adds source controls and detachable receipts. [Current stage status](READER-CONTROLS-STATUS.md) records implementation and verification progress; the preceding [0.14 status](RECEIPT-STATUS.md) retains its delivery evidence.
+The reviewed Reader build, 0.15.0/build32, adds source controls and detachable receipts. [Current stage status](READER-CONTROLS-STATUS.md) records completed verification and local artifacts; the preceding [0.14 status](RECEIPT-STATUS.md) retains its delivery evidence.
 
 ## Choose what to read
 
