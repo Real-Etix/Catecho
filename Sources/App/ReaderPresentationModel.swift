@@ -22,6 +22,9 @@ import CryptoKit
     @Published private(set) var isShowingPreviousReceipt = false
     @Published private(set) var focusedSourceID: Int?
     @Published private(set) var sourceFocusRevision = UUID()
+    @Published private(set) var suppressedReceiptIDs: Set<String> = []
+    var attachedReceipt: ReaderReceiptSnapshot? { receipt.flatMap { suppressedReceiptIDs.contains($0.id) ? nil : $0 } }
+    func suppressAttachedReceipt(_ snapshot: ReaderReceiptSnapshot) { suppressedReceiptIDs.insert(snapshot.id) }
     var presentationDidChange: (@MainActor () -> Void)?
 
     private enum Lane: String, CaseIterable { case reading, book, question, translation }
@@ -142,6 +145,7 @@ import CryptoKit
     }
     private func presentRestored(_ snapshot: ReaderReceiptSnapshot, lane: Lane) {
         awaitingCaptureResult = false
+        suppressedReceiptIDs.remove(snapshot.id)
         seen[lane] = key(lane); receipt = snapshot; receiptLane = lane; latestRequestLane = lane
         expandedReceipt = snapshot; mode = .reader; destination = Self.destination(for: snapshot.kind)
         focusedSourceID = nil; pendingPrintRevision = nil; updateOperationState(); presentationDidChange?()

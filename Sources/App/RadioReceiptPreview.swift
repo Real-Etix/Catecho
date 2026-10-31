@@ -13,6 +13,7 @@ enum RadioReceiptPreview {
         case article, video, book, partial, question, translation, library, idle, loading, error
         case longCode = "long-code", compact, displayOnly = "display-only", midFeed = "mid-feed"
         case captureActive = "capture-active", captureRetiring = "capture-retiring"
+        case detached, flipPending = "flip-pending"
     }
     actor Provider: ReaderSummarizing {
         private(set) var calls = 0
@@ -130,6 +131,15 @@ enum RadioReceiptPreview {
                 // Exercise ownership with prior Book/Translation navigation.
                 controller.workspace.navigate(value == .captureActive ? .book : .translation)
                 if value == .captureRetiring { controller.cancel() }
+            }
+            if value == .detached, let snapshot = controller.presentation.receipt {
+                controller.detachReceipt(snapshot, layout: layout)
+            }
+            if value == .flipPending {
+                model.settingsOpen = true
+                let previousID = controller.presentation.receipt?.id
+                controller.model.accept(.init(schemaVersion: 1, kind: .selection, title: "Pending generated receipt", text: Self.code, sourceURL: nil))
+                await until { self.controller.presentation.receipt?.id != previousID && self.controller.presentation.pendingPrintRevision != nil }
             }
             await settle()
             controller.presentation.setMode(.reader)
@@ -295,6 +305,15 @@ enum RadioReceiptPreview {
             guard let value = Scenario(rawValue: sender.representedObject as? String ?? "") else { return }
             Task { try? await session.prepare(value); session.model.onReveal?() }
         }
+        @objc func detachCurrent() {
+            guard let snapshot = session.controller.presentation.receipt else { return }
+            session.controller.detachReceipt(snapshot, layout: session.layout)
+        }
+        @objc func pendingOnBack() {
+            session.model.settingsOpen = true
+            newReading()
+        }
+        @objc func returnToFront() { session.model.settingsOpen = false }
         @objc func newReading() {
             session.controller.model.accept(.init(schemaVersion: 1, kind: .selection, title: "New generated reading", text: Session.code, sourceURL: "https://example.test/fixture"))
         }
@@ -309,6 +328,9 @@ enum RadioReceiptPreview {
         let target = MenuTarget(session); session.menuTarget = target
         let fixtures = NSMenu(title: "Synthetic fixtures")
         let new = fixtures.addItem(withTitle: "Print new generated result", action: #selector(MenuTarget.newReading), keyEquivalent: "n"); new.target = target
+        let detach = fixtures.addItem(withTitle: "Detach current generated receipt", action: #selector(MenuTarget.detachCurrent), keyEquivalent: "d"); detach.target = target
+        let pending = fixtures.addItem(withTitle: "Print new generated result on back", action: #selector(MenuTarget.pendingOnBack), keyEquivalent: "b"); pending.target = target
+        let front = fixtures.addItem(withTitle: "Return to front", action: #selector(MenuTarget.returnToFront), keyEquivalent: "f"); front.target = target
         fixtures.addItem(.separator())
         for value in Scenario.allCases {
             let item = fixtures.addItem(withTitle: value == .idle ? "idle · retained previous result" : value.rawValue, action: #selector(MenuTarget.choose(_:)), keyEquivalent: "")

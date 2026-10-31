@@ -154,18 +154,23 @@ struct ReaderRadioAttachment: View {
     var body: some View {
         let layout = actions.layout
         ZStack(alignment: .topLeading) {
-            if let snapshot = presentation.receipt, layout.paperHeight > 0 {
+            if let snapshot = presentation.attachedReceipt, layout.paperHeight > 0 {
                 ReaderReceiptSurface(snapshot: snapshot, layout: layout,
                     previous: presentation.isShowingPreviousReceipt, localize: localize,
                     feedProgress: feedProgress ?? progress,
                     saveFeedback: workspace.saveFeedback(for: snapshot), saveDisabled: library.isBusy || books.isBusy,
                     onCopy: actions.controller.copyReceipt, onSave: actions.controller.saveReceipt,
-                    onExpand: { receipt, sourceID in
-                        // Attached-only route until the detached owner supplies its
-                        // snapshot-aware expansion callback. Never expand a newer result.
-                        guard presentation.receipt?.id == receipt.id else { return }
-                        actions.controller.expandReceipt(sourceID: sourceID)
-                    })
+                    onExpand: { actions.controller.expandReceipt($0, sourceID: $1) })
+                    .overlay(alignment: .topTrailing) {
+                        ReaderReceiptTearHandle(surfaceSize: layout.clipFrame.size, label: localize("Detach receipt")) {
+                            actions.detachReceipt(snapshot, screenFrame: $0)
+                        }.frame(width: 56, height: 24)
+                    }
+                    .contextMenu {
+                        Button(localize("Detach receipt")) { actions.detachReceipt(snapshot) }
+                            .keyboardShortcut("d", modifiers: [.command, .shift])
+                    }
+                    .accessibilityAction(named: Text(localize("Detach receipt"))) { actions.detachReceipt(snapshot) }
                     .position(x: layout.clipFrame.midX, y: layout.clipFrame.midY)
             }
         }.frame(width: 374, height: layout.presentationFrame.height, alignment: .topLeading)

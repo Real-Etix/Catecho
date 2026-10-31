@@ -30,6 +30,9 @@ struct ReaderRadioView: View {
                 Text(localize("Source") + ": " + localize(actions.sourceLabel)).font(.system(size: 10, weight: .medium, design: .monospaced))
                     .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 Menu {
+                    if presentation.receipt != nil {
+                        Button(localize("Open result")) { actions.controller.expandReceipt() }
+                    }
                     Text(localize("Chrome pages use Read with Catecho"))
                     Button(localize("Operation controls")) { actions.openControls(actions.operationDestination) }
                     if model.pendingCount > 0 {

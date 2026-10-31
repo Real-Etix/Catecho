@@ -73,6 +73,10 @@ import SwiftUI
         self.openControls = openControls ?? { controller.showExpanded(destination: $0) }
         self.layout = layout ?? ReaderReceiptLayout(anchor: .zero, visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 900), left: false, hasReceipt: false)
     }
+    func detachReceipt(_ snapshot: ReaderReceiptSnapshot, screenFrame: CGRect? = nil) {
+        guard faceState.frontReady else { return }
+        controller.detachReceipt(snapshot, layout: layout, screenFrame: screenFrame)
+    }
     func setMode(_ mode: ReaderPresentationModel.Mode) { presentation.setMode(mode) }
     func stageLanguage(_ value: String) {
         switch inputDestination {

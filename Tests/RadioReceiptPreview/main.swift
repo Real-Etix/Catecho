@@ -11,6 +11,8 @@ import Vision
         if CommandLine.arguments.contains("--review-language") { try await stagedSummaryLanguage(); return }
         try await receiptMetadata()
         try await stagedSummaryLanguage()
+        try await mountedFlipTimeline()
+        try await detachedSessionOnly()
         try await integratedPaperFeed()
         try await citationFocus()
         try await renderStabilizationDeadline()
@@ -182,6 +184,59 @@ import Vision
         precondition(calls == after && controller.model.resultLanguage == "en" && controller.presentation.receipt?.id == id, "Target changes must retain result identity and must not infer")
         await sample.shutdown()
         print("PASS native Summary actual-language label and staged-target notice without inference or receipt relabelling")
+    }
+    @MainActor static func mountedFlipTimeline() async throws {
+        let sample = try await RadioReceiptPreview.Session.make(.article)
+        sample.model.settingsOpen = true
+        let controller = sample.controller, presentation = controller.presentation
+        let oldID = presentation.receipt!.id
+        let actions = ReaderRadioActions(controller: controller, layout: sample.layout)
+        let host = NSHostingView(rootView: ReaderRadioHost(model: sample.model, actions: actions))
+        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -2000, y: -2000), size: sample.layout.presentationFrame.size), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false; window.contentView = host; window.orderFront(nil)
+        defer { window.close() }
+        try await RadioReceiptPreview.settleNativeLayout(host)
+        precondition(!actions.faceState.frontReady)
+        controller.model.accept(.init(schemaVersion: 1, kind: .selection, title: "Flip-held generated result", text: RadioReceiptPreview.Session.code, sourceURL: nil))
+        await RadioReceiptPreview.until { presentation.receipt?.id != oldID && presentation.pendingPrintRevision != nil }
+        let pending = presentation.pendingPrintRevision!, revision = presentation.printRevision
+        precondition(!actions.faceState.frontReady && !actions.consumePrint(visible: true, reduceMotion: false))
+        precondition(presentation.pendingPrintRevision == pending, "Mounted back must retain the generated print")
+        sample.model.settingsOpen = false
+        try await Task.sleep(for: .milliseconds(90))
+        precondition(!actions.faceState.frontReady && presentation.pendingPrintRevision == pending,
+            "Early actual return animation cannot admit paper or actions")
+        let early = try visibleLines(host, name: "flip-return-intermediate").joined(separator: " ").lowercased()
+        precondition(!early.contains("reading receipt") && !early.contains("copy") && !early.contains("expand"),
+            "Sampled intermediate native return frame has neither paper metadata nor action strip")
+        print("Flip intermediate: frontReady=false pending=\(pending) paper=false actions=false")
+        await RadioReceiptPreview.until { actions.faceState.frontReady && presentation.pendingPrintRevision == nil }
+        precondition(presentation.printRevision == revision && !actions.consumePrint(visible: true, reduceMotion: false))
+        try await Task.sleep(for: .milliseconds(1900))
+        let completed = try visibleLines(host, name: "flip-return-completed").joined(separator: " ").lowercased()
+        precondition(completed.contains("reading receipt") && completed.contains("copy") && completed.contains("expand"))
+        precondition(presentation.pendingPrintRevision == nil && presentation.printRevision == revision)
+        print("Flip completed: frontReady=true pending=nil admitted=1 paper=true actions=true")
+        await sample.shutdown()
+        print("PASS mounted ReaderRadioHost actual SwiftUI completion holds pending back print, hides intermediate paper/actions and admits exactly once")
+    }
+    @MainActor static func detachedSessionOnly() async throws {
+        for scenario in [RadioReceiptPreview.Scenario.question, .translation] {
+            let sample = try await RadioReceiptPreview.Session.make(scenario)
+            let controller = sample.controller, snapshot = controller.presentation.receipt!
+            precondition(snapshot.savePayload == nil)
+            controller.detachReceipt(snapshot, layout: sample.layout)
+            let panel = controller.detachedReceipts.entries[snapshot.id]!.panel
+            try await RadioReceiptPreview.settleNativeLayout(panel.contentView!)
+            let host = panel.contentView as! NSHostingView<ReaderDetachedReceiptView>
+            let text = try visibleLines(host, name: "detached-\(scenario)").joined(separator: " ").lowercased()
+            precondition(text.contains("copy") && text.contains("expand") && !text.contains("save"))
+            controller.saveReceipt(snapshot)
+            precondition(controller.workspace.savingSnapshotID == nil && !controller.library.isBusy && !controller.books.isBusy)
+            await sample.shutdown()
+            precondition(controller.detachedReceipts.entries.isEmpty)
+        }
+        print("PASS native detached question/translation reuse joined surface and omit Save without persistence or shutdown leaks")
     }
     @MainActor static func mountedLines<Content: View>(_ content: Content, size: CGSize, name: String) async throws -> [String] {
         let host = NSHostingView(rootView: content)

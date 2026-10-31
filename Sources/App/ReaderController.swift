@@ -9,6 +9,7 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
     }
 }
 @MainActor final class ReaderController: NSObject {
+    let detachedReceipts = ReaderDetachedReceipts()
     let translation: ReaderTranslationModel
     private var admissionObservers: Set<AnyCancellable> = []
     private var pumpScheduled = false
@@ -126,11 +127,18 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
         guard !captureWork.isShuttingDown else { return }
         workspace.showLibrary(); revealExpanded()
     }
-    func expandReceipt(sourceID: Int? = nil) {
+    func expandReceipt(_ snapshot: ReaderReceiptSnapshot? = nil, sourceID: Int? = nil) {
         guard !captureWork.isShuttingDown else { return }
-        presentation.expandReceipt()
+        presentation.expandReceipt(snapshot)
         if let sourceID { presentation.focusSource(sourceID) }
         revealExpanded()
+    }
+    func detachReceipt(_ snapshot: ReaderReceiptSnapshot, layout: ReaderReceiptLayout, screenFrame: CGRect? = nil) {
+        guard !captureWork.isShuttingDown else { return }
+        let radio = radioFrame?() ?? layout.presentationFrame
+        let paper = screenFrame ?? CGRect(x: radio.minX + layout.clipFrame.minX,
+            y: radio.maxY - layout.clipFrame.maxY, width: layout.clipFrame.width, height: layout.clipFrame.height)
+        detachedReceipts.detach(snapshot, layout: layout, screenFrame: paper, controller: self)
     }
     func copyReceipt(_ snapshot: ReaderReceiptSnapshot? = nil) {
         guard let snapshot = snapshot ?? presentation.receipt else { return }
@@ -425,6 +433,8 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
     }
     func shutdown() async {
         stop()
+        detachedReceipts.closeAll()
+        panel?.close()
         // Both sets are cancelled before suspending; awaiting yields the main
         // actor so capture/model continuations can finish without deadlocking.
         async let translationWork: Void = translation.shutdown()
