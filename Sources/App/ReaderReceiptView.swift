@@ -185,12 +185,13 @@ struct ReaderRadioAttachment: View {
                     .position(x: layout.contactLip.midX, y: layout.contactLip.midY).allowsHitTesting(false)
             }
         }.frame(width: 374, height: layout.presentationFrame.height, alignment: .topLeading)
-        .opacity(visible ? 1 : 0).allowsHitTesting(visible).accessibilityHidden(!visible)
-        .task(id: "\(presentation.printRevision):\(visible):\(layout.paperHeight):\(layout.style)") { await presentPaper() }
+        .opacity(visible && actions.faceState.frontReady ? 1 : 0)
+        .allowsHitTesting(visible && actions.faceState.frontReady).accessibilityHidden(!visible || !actions.faceState.frontReady)
+        .task(id: "\(presentation.printRevision):\(visible):\(actions.faceState.frontReady):\(layout.paperHeight):\(layout.style)") { await presentPaper() }
         .onChange(of: reduceMotion) { _, value in if value { progress = 1 } }
     }
     @MainActor private func presentPaper() async {
-        guard feedProgress == nil, visible else { return }
+        guard feedProgress == nil, visible, actions.faceState.frontReady else { return }
         let animate = actions.consumePrint(visible: visible, reduceMotion: reduceMotion)
         guard animate else { return }
         var transaction = Transaction(); transaction.disablesAnimations = true

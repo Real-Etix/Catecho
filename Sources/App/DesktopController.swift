@@ -268,7 +268,7 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let antenna = showsCodexPreview
             ? BotGeometry.anchorFrame(window: tucked, visible: visible, left: left)
             : RadioPlacement.antennaFrame(tucked: tucked, visible: visible, left: left, preview: false)
-        let hasPaper = reader?.presentation.mode == .reader && reader?.presentation.receipt != nil && !model.settingsOpen && !model.setupOpen
+        let hasPaper = reader?.presentation.mode == .reader && reader?.presentation.receipt != nil && !model.setupOpen
         let layout = ReaderReceiptLayout(anchor: antenna, visibleFrame: visible, left: left, hasReceipt: hasPaper)
         readerRadio?.layout = layout
         let frame = model.isExpanded ? layout.presentationFrame : tucked

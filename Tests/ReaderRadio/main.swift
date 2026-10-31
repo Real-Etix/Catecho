@@ -38,6 +38,8 @@ actor RadioTranslationGate: ReaderTranslating {
 }
 @main struct ReaderRadioTests {
     @MainActor static func main() async throws {
+        faceCompletion()
+        try await stagedSources()
         try await captureOwnership()
         let provider = RadioReceiptProvider()
         let controller = ReaderController(provider: provider, integrationEnabled: false)
@@ -53,7 +55,14 @@ actor RadioTranslationGate: ReaderTranslating {
         precondition(presentation.pendingPrintRevision != nil, "Hidden settings/feed cannot consume a new print")
         precondition(!actions.consumePrint(visible: true, reduceMotion: false) && presentation.pendingPrintRevision != nil, "A completion must wait until its paper geometry is mounted")
         actions.layout = ReaderReceiptLayout(anchor: .zero, visibleFrame: CGRect(x: 0, y: 0, width: 1400, height: 900), left: false, hasReceipt: true)
-        precondition(actions.consumePrint(visible: true, reduceMotion: false), "The first visible completion must feed its paper")
+        precondition(!actions.consumePrint(visible: true, reduceMotion: false), "Target front visibility during an unfinished flip must not consume pending print")
+        precondition(presentation.pendingPrintRevision != nil, "An unfinished return must retain pending print")
+        let oldTurn = actions.faceState.beginTransition()
+        let currentTurn = actions.faceState.beginTransition()
+        precondition(!actions.faceState.complete(token: oldTurn, front: true))
+        precondition(!actions.consumePrint(visible: true, reduceMotion: false))
+        precondition(actions.faceState.complete(token: currentTurn, front: true))
+        precondition(actions.consumePrint(visible: true, reduceMotion: false), "The first completed front must feed its paper")
         precondition(presentation.pendingPrintRevision == nil)
         precondition(!actions.consumePrint(visible: true, reduceMotion: false), "Repeated reveal cannot replay")
         actions.setMode(.feed); actions.setMode(.reader)
@@ -141,6 +150,59 @@ actor RadioTranslationGate: ReaderTranslating {
         await controller.shutdown()
         print("PASS mounted native Feed→Reader→Feed redraws without RadioModel changes and preserves feed state")
         print("PASS operation recovery does not infer, Cancel retires owned work, and graceful cleanup finishes")
+    }
+    @MainActor static func faceCompletion() {
+        var face = ReaderRadioFaceState()
+        precondition(!face.frontReady)
+        let first = face.beginTransition()
+        let second = face.beginTransition()
+        precondition(!face.complete(token: first, front: true) && !face.frontReady, "Stale completion must not expose paper")
+        precondition(face.complete(token: second, front: false) && !face.frontReady, "Back completion cannot admit paper")
+        let drag = face.beginTransition()
+        face.invalidate(front: false) // setup/drag interruption
+        precondition(!face.complete(token: drag, front: true) && !face.frontReady)
+        let reduced = face.beginTransition()
+        face.invalidate(front: true) // Reduce Motion settles immediately
+        precondition(face.frontReady && !face.complete(token: reduced, front: false))
+        let returning = face.beginTransition()
+        precondition(!face.frontReady && face.complete(token: returning, front: true) && face.frontReady)
+        print("PASS generation-guarded face completion rejects stale turns, setup/drag and Reduce Motion interruptions")
+    }
+    @MainActor static func stagedSources() async throws {
+        let provider = RadioReceiptProvider(), gate = RadioCaptureGate()
+        let controller = ReaderController(provider: provider, captureScreen: { try await gate.capture() }, integrationEnabled: false)
+        let actions = ReaderRadioActions(controller: controller)
+        controller.model.pendingCount = 2
+        controller.model.showError("Old failure")
+        let destination = controller.presentation.destination
+        for index in 1...ReaderRadioActions.Source.allCases.count {
+            actions.stepSource(1)
+            precondition(actions.sourceIndex == index % ReaderRadioActions.Source.allCases.count)
+            precondition(!actions.sourceLabel.isEmpty)
+        }
+        actions.stepSource(-1)
+        precondition(actions.selectedSource == .translation)
+        actions.stageLanguage("en")
+        actions.stageLanguage("source")
+        precondition(controller.translation.target == "en" && controller.model.language == "source", "Staged translation retains valid targets in its own lane")
+        actions.stageSource(.book); actions.stageLanguage("zh-Hant")
+        precondition(controller.book.language == "zh-Hant" && controller.model.language == "source")
+        actions.stageSource(.screen)
+        await settle()
+        let before = await provider.calls
+        precondition(gate.calls == 0 && before == 0, "Stepping all sources must never capture or infer")
+        precondition(controller.presentation.destination == destination && controller.model.pendingCount == 2, "Dial staging cannot reroute or clear waiting work")
+        precondition(actions.primaryLabel == "Read", "A deliberate source must take precedence over an old error/waiting capture")
+        actions.performPrimary()
+        await until { gate.pending != nil }; await settle()
+        precondition(gate.calls == 1 && actions.primaryLabel == "Cancel", "Explicit primary must capture the staged screen source")
+        actions.stageSource(.translation)
+        precondition(actions.controlDestination == .summary && actions.primaryLabel == "Cancel", "Staging cannot steal Cancel from active capture")
+        actions.performPrimary(); await settle()
+        precondition(actions.retiring && actions.primaryLabel == "Finishing cancellation…")
+        gate.finish(); await until { !controller.hasPendingCaptureWork }
+        await controller.shutdown()
+        print("PASS all-source stepping has zero capture/backend calls, explicit staged dispatch, language lanes, waiting preservation and Cancel ownership")
     }
     @MainActor static func captureOwnership() async throws {
         precondition(RadioLanguage.simplified.readerText("Capturing screen area…") == "正在捕获屏幕区域…")

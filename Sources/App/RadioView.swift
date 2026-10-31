@@ -7,6 +7,7 @@ struct RadioView: View {
     var receiptProgress: CGFloat? = nil
     private var readerMode: Bool { reader?.presentation.mode == .reader }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var faceState = ReaderRadioFaceState()
     @State private var angle = 0.0
     @State private var dragStart: Double?
     @State private var pendingAngle: Double?
@@ -34,16 +35,17 @@ struct RadioView: View {
                         Capsule().fill(Color.radioInk)
                             .frame(width: layout.slot.width, height: layout.slot.height)
                             .position(x: layout.slot.midX, y: layout.slot.midY)
-                            .opacity(readerMode && !model.settingsOpen && reader.presentation.receipt != nil ? 1 : 0)
+                            .opacity(readerMode && !model.settingsOpen && faceState.frontReady && reader.presentation.receipt != nil ? 1 : 0)
                             .allowsHitTesting(false).accessibilityHidden(true)
-                        ReaderRadioAttachment(actions: reader, visible: readerMode && !model.settingsOpen, localize: model.language.readerText, feedProgress: receiptProgress)
+                        ReaderRadioAttachment(actions: reader, visible: readerMode && !model.settingsOpen && faceState.frontReady, localize: model.language.readerText, feedProgress: receiptProgress)
                     }
                 }.frame(width: 374, height: reader?.layout.presentationFrame.height ?? 416, alignment: .topLeading)
             }
         }.preferredColorScheme(.light)
         .environment(\.locale, model.language.locale)
         .onChange(of: model.setupOpen) { _, _ in
-            angle = 0; dragStart = nil; pendingAngle = nil; settling = false
+            angle = model.settingsOpen ? 180 : 0; dragStart = nil; pendingAngle = nil; settling = false
+            invalidateFace(front: !model.setupOpen && !model.settingsOpen)
         }
     }
 
@@ -63,7 +65,10 @@ struct RadioView: View {
         .preferredColorScheme(.light)
         .environment(\.locale, model.language.locale)
         .padding(12)
-        .onAppear { angle = model.settingsOpen ? 180 : 0 }
+        .onAppear {
+            angle = model.settingsOpen ? 180 : 0
+            invalidateFace(front: !model.setupOpen && !model.settingsOpen)
+        }
         .onChange(of: model.settingsOpen) { _, back in
             let target = pendingAngle ?? (back ? -180 : 0)
             pendingAngle = nil
@@ -71,7 +76,8 @@ struct RadioView: View {
         }
         .onChange(of: reduceMotion) { _, _ in
             dragStart = nil
-            angle = model.settingsOpen ? 180 : 0
+            angle = model.settingsOpen ? 180 : 0; settling = false
+            invalidateFace(front: !model.setupOpen && !model.settingsOpen)
         }
         .onExitCommand { if model.settingsOpen { model.settingsOpen = false } else { model.onTuck?() } }
     }
@@ -83,7 +89,10 @@ struct RadioView: View {
             else { model.settingsOpen = true }
         }, changed: { translation in
             guard !settling else { return }
-            if dragStart == nil { dragStart = model.settingsOpen ? 180 : 0 }
+            if dragStart == nil {
+                dragStart = model.settingsOpen ? 180 : 0
+                invalidateFace()
+            }
             if !reduceMotion { angle = (dragStart ?? 0) + RadioTurn.rotation(for: translation) }
         }, ended: { translation in
             guard let start = dragStart, !settling else { return }
@@ -98,17 +107,30 @@ struct RadioView: View {
         .opacity(interacting ? 0 : 1)
     }
 
+    private func invalidateFace(front: Bool = false) {
+        faceState.invalidate(front: front)
+        reader?.faceState = faceState
+    }
     private func settle(to target: Double) {
         dragStart = nil
         pendingAngle = nil
-        guard !reduceMotion else { angle = model.settingsOpen ? 180 : 0; settling = false; return }
+        let token = faceState.beginTransition()
+        reader?.faceState = faceState
+        let front = !model.settingsOpen && !model.setupOpen
+        guard !reduceMotion else {
+            angle = model.settingsOpen ? 180 : 0; settling = false
+            invalidateFace(front: front)
+            return
+        }
         settling = true
         withAnimation(.easeInOut(duration: 0.58), completionCriteria: .removed) {
             angle = target
         } completion: {
+            guard faceState.complete(token: token, front: front) else { return }
             // Equivalent orientations are normalized without animating a second turn.
             var transaction = Transaction(); transaction.disablesAnimations = true
             withTransaction(transaction) { angle = model.settingsOpen ? 180 : 0; settling = false }
+            reader?.faceState = faceState
         }
     }
     private var front: some View {
@@ -135,16 +157,17 @@ struct RadioView: View {
             HStack(alignment: .center, spacing: 16) {
                 SpeakerGrille(classic: model.isClassic)
                 Spacer(minLength: 0)
-                RadioRoundButton(icon: "backward.end.fill", label: model.t(model.channel == .codex ? "Previous time view" : "Previous story"), classic: model.isClassic, disabled: readerMode || (model.channel != .codex && model.items.count < 2)) { model.step(-1) }
-                RadioRoundButton(icon: "forward.end.fill", label: model.t(model.channel == .codex ? "Next time view" : "Next story"), classic: model.isClassic, disabled: readerMode || (model.channel != .codex && model.items.count < 2)) { model.step(1) }
+                RadioRoundButton(icon: "backward.end.fill", label: readerMode ? model.language.readerText("Previous source") : model.t(model.channel == .codex ? "Previous time view" : "Previous story"), classic: model.isClassic, disabled: !readerMode && model.channel != .codex && model.items.count < 2) { if readerMode { reader?.stepSource(-1) } else { model.step(-1) } }
+                RadioRoundButton(icon: "forward.end.fill", label: readerMode ? model.language.readerText("Next source") : model.t(model.channel == .codex ? "Next time view" : "Next story"), classic: model.isClassic, disabled: !readerMode && model.channel != .codex && model.items.count < 2) { if readerMode { reader?.stepSource(1) } else { model.step(1) } }
                 Spacer(minLength: 0)
-                Button { if !readerMode { model.cycleChannel() } } label: {
+                Button { if readerMode { reader?.stepSource(1) } else { model.cycleChannel() } } label: {
                     VStack(spacing: 4) {
-                        TuningDial(classic: model.isClassic, active: active, channelIndex: model.channels.firstIndex(of: model.channel) ?? 0)
-                        Text(model.t("CHANNEL")).font(.system(size: 8, weight: .medium, design: .monospaced)).tracking(1)
+                        TuningDial(classic: model.isClassic, active: active, channelIndex: readerMode ? (reader?.sourceIndex ?? 0) : (model.channels.firstIndex(of: model.channel) ?? 0))
+                        Text(readerMode ? model.language.readerText("Source") : model.t("CHANNEL")).font(.system(size: 8, weight: .medium, design: .monospaced)).tracking(1)
                     }
                 }
-                .buttonStyle(.plain).disabled(readerMode).opacity(readerMode ? 0.4 : 1).help(model.t("Next channel")).accessibilityLabel(model.t("Next channel") + ", " + model.channelTitle)
+                .buttonStyle(.plain).help(readerMode ? model.language.readerText("Next source") : model.t("Next channel"))
+                .accessibilityLabel(readerMode ? model.language.readerText("Next source") + ", " + model.language.readerText(reader?.sourceLabel ?? "Source") : model.t("Next channel") + ", " + model.channelTitle)
             }.frame(height: 80).padding(.horizontal, 5)
         }
         .padding(.horizontal, 18).padding(.bottom, 4).padding(.top, 6)

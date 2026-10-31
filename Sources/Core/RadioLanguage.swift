@@ -512,6 +512,8 @@ extension RadioLanguage {
         "Choose a book": ("选择图书", "選擇圖書"),
         "Media transcript": ("媒体转录", "媒體轉錄"),
         "Your saved readings": ("已保存的阅读", "已儲存的閱讀"),
+        "Previous source": ("上一个来源", "上一個來源"),
+        "Next source": ("下一个来源", "下一個來源"),
         "Choose a source": ("选择来源", "選擇來源"),
         "Ready to read": ("可以阅读", "可以閱讀"),
         "Needs attention": ("需要处理", "需要處理"),

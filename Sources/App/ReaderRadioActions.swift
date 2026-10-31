@@ -19,6 +19,25 @@ import SwiftUI
     let controller: ReaderController
     let openControls: (ReaderPresentationModel.Destination) -> Void
     var presentation: ReaderPresentationModel { controller.presentation }
+    @Published private(set) var selectedSource: Source = .selection
+    @Published var faceState = ReaderRadioFaceState()
+    private var sourceStaged = false
+    var sourceIndex: Int { Source.allCases.firstIndex(of: selectedSource) ?? 0 }
+    var sourceLabel: String { selectedSource.label }
+    private var selectedDestination: ReaderPresentationModel.Destination {
+        switch selectedSource { case .book: .book; case .translation: .translation; default: .summary }
+    }
+    var controlDestination: ReaderPresentationModel.Destination {
+        controller.workspace.operationDestination ?? (sourceStaged ? selectedDestination : presentation.destination)
+    }
+    func stageSource(_ source: Source) {
+        sourceStaged = true
+        selectedSource = source
+    }
+    func stepSource(_ step: Int) {
+        let sources = Source.allCases
+        stageSource(sources[((sourceIndex + step) % sources.count + sources.count) % sources.count])
+    }
     @Published var layout: ReaderReceiptLayout
     init(controller: ReaderController, layout: ReaderReceiptLayout? = nil,
          openControls: ((ReaderPresentationModel.Destination) -> Void)? = nil) {
@@ -28,13 +47,15 @@ import SwiftUI
     }
     func setMode(_ mode: ReaderPresentationModel.Mode) { presentation.setMode(mode) }
     func stageLanguage(_ value: String) {
-        switch operationDestination {
+        switch selectedDestination {
         case .translation: controller.translation.changeTarget(value)
         case .book: controller.book.changeLanguage(value)
         default: controller.model.stageLanguage(value)
         }
     }
     func chooseSource(_ source: Source) {
+        selectedSource = source
+        sourceStaged = false
         switch source {
         case .selection: controller.readSelection()
         case .clipboard: controller.readClipboard()
@@ -47,7 +68,7 @@ import SwiftUI
     }
     var operationDestination: ReaderPresentationModel.Destination { controller.workspace.operationDestination ?? presentation.destination }
     func consumePrint(visible: Bool, reduceMotion: Bool) -> Bool {
-        guard visible, layout.style != .hidden, presentation.consumePrintRevision() != nil else { return false }
+        guard visible, faceState.frontReady, layout.style != .hidden, presentation.consumePrintRevision() != nil else { return false }
         return !reduceMotion && layout.style != .displayOnly
     }
 }
@@ -67,7 +88,7 @@ extension ReaderRadioActions {
         }
     }
     var sourceTitle: String? {
-        if showsCapture { return nil }
+        if showsCapture || sourceStaged { return nil }
         return switch operationDestination {
         case .translation: controller.translation.displayDocument?.selection.title
         case .book: controller.book.document?.title
@@ -77,6 +98,7 @@ extension ReaderRadioActions {
     }
     var title: String {
         if showsCapture { return "Screen area" }
+        if sourceStaged { return sourceLabel }
         return switch operationDestination {
         case .translation: controller.translation.displayDocument?.selection.title ?? "What are you reading?"
         case .book: controller.book.document?.title ?? "Choose a book"
@@ -111,8 +133,9 @@ extension ReaderRadioActions {
         case .summary: return controller.model.document.map { $0.capture.kind == .transcript ? "Transcript only · visual frames excluded" : $0.capture.kind.rawValue.capitalized } ?? "Chrome pages use Read with Catecho"
         }
     }
+    var allowsSourceLanguage: Bool { selectedDestination != .translation }
     var outputLanguage: String {
-        switch operationDestination {
+        switch selectedDestination {
         case .translation: controller.translation.target
         case .book: controller.book.language
         default: controller.model.language
@@ -121,6 +144,7 @@ extension ReaderRadioActions {
     var primaryLabel: String {
         if busy { return "Cancel" }
         if retiring { return "Finishing cancellation…" }
+        if sourceStaged { return selectedSource == .translation ? "Translate" : selectedSource == .book ? "Choose scope" : "Read" }
         if operationDestination == .library { return "Open Library" }
         if operationDestination == .book { return "Choose scope" }
         if operationDestination == .translation { return error == nil ? "Translate" : "Retry" }
@@ -136,6 +160,12 @@ extension ReaderRadioActions {
             default: controller.cancel()
             }
         } else if !retiring {
+            if sourceStaged {
+                if selectedSource == .book, controller.book.document != nil {
+                    sourceStaged = false; openControls(.book)
+                } else { chooseSource(selectedSource) }
+                return
+            }
             switch operationDestination {
             case .library: openControls(.library)
             case .book: openControls(.book)
