@@ -1,10 +1,10 @@
 # Context reader status
 
-Initial-stage base: `f1082af` · Initial branch: `feat/context-reader` · Started: 2026-10-26 · Updated: 2026-10-31 (Asia/Shanghai).
+Initial-stage base: `f1082af` · Initial branch: `feat/context-reader` · Started: 2026-10-26 · Updated: 2026-11-01 (Asia/Shanghai).
 
 ## Resume here
 
-The approved Reader controls and detachable-receipt stage is implemented, verified and independently reviewed through `8ca5c3c`. The **0.15.0/build32** app and ZIP are ready for local testing. Paper now waits for actual front-flip completion before feeding; the shared ivory underside, staged dial/language controls and snapshot-owned desktop slips are complete. See [stage status](READER-CONTROLS-STATUS.md) and the completed [implementation plan](../superpowers/plans/2026-10-31-reader-dial-tear.md). Next action: user testing or user-requested activation. The currently active 0.14 app and Chrome/Service connection remain unchanged; do not repeat completed work.
+The approved Reader controls and detachable-receipt stage is implemented, verified and independently reviewed through `8ca5c3c`. The **0.15.0/build32** app is now open in Reader mode after the user requested activation on 2026-11-01. The old 0.14 app quit gracefully; the existing Chrome launcher and LaunchServices registration now target the reviewed update. Paper waits for actual front-flip completion before feeding; the shared ivory underside, staged dial/language controls and snapshot-owned desktop slips are complete. See [stage status](READER-CONTROLS-STATUS.md) and the completed [implementation plan](../superpowers/plans/2026-10-31-reader-dial-tear.md). Next action: user testing. Do not repeat completed work or activation.
 
 The approved radio receipt and integrated Reader are implemented and independently reviewed through `fb28042`. The **0.14.0/build31** app and verified `dist/Catecho-0.14.0-Reader-Receipt.zip` are ready for local testing; see [receipt-stage status](RECEIPT-STATUS.md) for source/review/build/hash evidence and the small remaining accessibility limitation. The [implementation plan](../superpowers/plans/2026-10-31-radio-reader-receipt.md) is complete. After delivery, the user explicitly requested activation: the old app quit gracefully, 0.14.0/build31 is open in Reader mode, and the existing Chrome launcher plus LaunchServices registration now point to this build. Next action: user tests the receipt and integrated Reader. Preserve completed prior stages.
 

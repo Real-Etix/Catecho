@@ -1,10 +1,10 @@
 # Reader controls and detachable receipts status
 
-Updated 2026-10-31 (Asia/Shanghai). Base `267cae7`; branch `feat/radio-reader-receipt`.
+Updated 2026-11-01 (Asia/Shanghai). Base `267cae7`; branch `feat/radio-reader-receipt`.
 
 User approved the third generated image and added that receipt reveal must wait for the completed return flip. [Approved design](../superpowers/specs/2026-10-31-reader-dial-tear-design.md), [implementation plan](../superpowers/plans/2026-10-31-reader-dial-tear.md).
 
-Implementation, root acceptance and independent whole-stage review are complete. Review of `267cae7..8ca5c3c` found no Critical, Important or Minor issues. The **0.15.0/build32** app, render matrix and verified ZIP are ready for local testing. The user's running 0.14 app and Chrome/Service registration remain unchanged. No new setup permissions are needed for these presentation changes.
+Implementation, root acceptance and independent whole-stage review are complete. Review of `267cae7..8ca5c3c` found no Critical, Important or Minor issues. The **0.15.0/build32** app is active after the user's requested switch on 2026-11-01; the render matrix and verified ZIP remain available. Development preserved the running 0.14 app until that request. No new setup permissions are needed for these presentation changes.
 
 ## Implementation evidence
 
@@ -37,4 +37,10 @@ The fixture quit through its own menu. Process inspection confirmed it was gone 
 - All 187 recorded build/source/resource/browser inputs match the built revision. Strict signature verification passed; version, executable, production identity and Service metadata match. Production contains no synthetic-preview marker.
 - All 17 packaged resource comparisons, 25 vendored ZIPFoundation hashes and 10 unchanged Chrome assets match. ZIP integrity passed and all 20 app-bundle files match byte for byte.
 
-Keep the feature branch/worktree and active 0.14 app. Do not activate or change registrations until the user requests it.
+Keep the feature branch/worktree. Await user testing; do not repeat completed implementation or activation.
+
+## Activation for user testing — 2026-11-01
+
+At the user's explicit request, the old 0.14 app quit through its own Quit menu, and process inspection confirmed it exited before the reviewed `dist/reader-controls-preview/Catecho.app` opened. Confirmed 0.15.0/build32 metadata, strict signature and matching 187 build inputs. Only the updated app process was running. Revealed the radio and selected 閱讀 (Reader); the new source dial/previous/next, inset language choices and explicit 閱讀 action are available. No capture or inference was started.
+
+Updated only the existing Chrome native launcher's app target from receipt-preview to reader-controls-preview, preserving a private rollback copy. Installed host code still matches source. Refreshed LaunchServices registration for the exact new app path. The extension, allowed origin and browser permissions were not changed; no Applications replacement or live Chrome/Preview capture was performed. Receipt timing and tear-off behavior now await user testing in the active build.
