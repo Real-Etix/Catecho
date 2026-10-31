@@ -1,6 +1,6 @@
 # Reading with the radio and receipt
 
-The reviewed Reader build, 0.15.0/build32, adds source controls and detachable receipts. [Current stage status](READER-CONTROLS-STATUS.md) records completed verification and local artifacts; the preceding [0.14 status](RECEIPT-STATUS.md) retains its delivery evidence.
+The reviewed Reader build, 0.15.1/build33, includes source controls, detachable receipts and the corrected Information/Codex spacing. [Current stage status](READER-CONTROLS-STATUS.md) records completed verification and local artifacts; the preceding [0.14 status](RECEIPT-STATUS.md) retains its delivery evidence.
 
 ## Choose what to read
 
@@ -57,7 +57,7 @@ These checks complement fixture tests. They are not evidence that live capture, 
 
 ## Synthetic verification
 
-Build the integrated app with `./build.sh dist/reader-controls-preview`. The production bundle remains `local.littleradio.desktop`, executable `LittleRadio`, version **0.15.0 / 32**. Building does not replace or activate the installed app. Keep the active 0.14 session open while running fixtures.
+Build the integrated app into a fresh output directory, for example `./build.sh dist/reader-candidate`. The production bundle remains `local.littleradio.desktop`, executable `LittleRadio`, version **0.15.1 / 33**. Building does not activate an app; do not overwrite the active app bundle while running fixtures.
 
 Run the focused checks from the repository root:
 
@@ -75,7 +75,7 @@ The native scripts need an ordinary macOS desktop session. The citation render c
 Render generated content without activating an app window:
 
 ```sh
-dist/reader-controls-preview/Catecho.app/Contents/MacOS/LittleRadio \
+dist/reader-candidate/Catecho.app/Contents/MacOS/LittleRadio \
   --render-receipts /private/tmp/CatechoReceiptAcceptance
 ```
 

@@ -9,6 +9,8 @@ import Vision
         app.setActivationPolicy(.prohibited)
         if CommandLine.arguments.contains("--review-metadata") { try await receiptMetadata(); return }
         if CommandLine.arguments.contains("--review-language") { try await stagedSummaryLanguage(); return }
+        if CommandLine.arguments.contains("--review-information-layout") { try await informationLayout(); return }
+        try await informationLayout()
         try await receiptMetadata()
         try await stagedSummaryLanguage()
         try await mountedFlipTimeline()
@@ -81,6 +83,53 @@ import Vision
         precondition(completedWithoutManualRelease, "Quit must drain generated capture cleanup without a manual fixture change")
         print("PASS generated capture cancellation drains on Quit without a manual fixture change")
         print("PASS synthetic typed fixture coverage: partial/Q&A/translation/capture ownership and compact fallbacks")
+    }
+    @MainActor static func informationLayout() async throws {
+        for appearance in ["Classic", "Flat"] {
+            for language in [RadioLanguage.english, .simplified, .traditional] {
+                let session = try await RadioReceiptPreview.Session.make(.idle, language: language, appearance: appearance)
+                session.model.channel = .codex
+                session.model.codex.window = .hour
+                let actions = ReaderRadioActions(controller: session.controller, layout: session.layout, openControls: { _ in })
+                actions.setMode(.feed)
+                let name = "information-codex-\(appearance)-\(language.rawValue)"
+                _ = try await mountedLines(ReaderRadioHost(model: session.model, actions: actions),
+                    size: CGSize(width: 374, height: 416), name: name)
+                if language == .english {
+                    let imageURL = URL(fileURLWithPath: "/private/tmp/CatechoReceiptCitationTests/\(name).png")
+                    let bitmap = NSBitmapImageRep(data: try Data(contentsOf: imageURL))!
+                    let request = VNRecognizeTextRequest(); request.recognitionLevel = .accurate
+                    request.recognitionLanguages = ["en-US"]; request.usesLanguageCorrection = false
+                    try VNImageRequestHandler(cgImage: bitmap.cgImage!, options: [:]).perform([request])
+                    let lines = request.results ?? []
+                    guard let tabs = lines.first(where: { $0.topCandidates(1).first!.string.contains("Feed") }),
+                          let footer = lines.first(where: { $0.topCandidates(1).first!.string.contains("LAST RECORD") }),
+                          let caption = lines.first(where: { $0.topCandidates(1).first!.string.contains("CHANNEL") }) else {
+                        throw ReaderError("Information navigation, status and dial caption must remain visible")
+                    }
+                    let top = (1 - tabs.boundingBox.maxY) * 416
+                    let bottom = (1 - footer.boundingBox.minY) * 416
+                    let captionBottom = (1 - caption.boundingBox.minY) * 416
+                    print("Information \(appearance): navigation top=\(top), status bottom=\(bottom), caption bottom=\(captionBottom)"); fflush(stdout)
+                    // The integrated LCD spans y=54...306. Keep breathing room at
+                    // both ends, and keep the hardware caption above the outlet.
+                    precondition(top >= 60, "Information navigation must keep its top inset inside the LCD")
+                    precondition(bottom <= 298, "Information status must keep at least eight points of bottom inset inside the LCD")
+                    precondition(captionBottom <= 386, "The channel label must stay on the casing above the outlet")
+                }
+                if appearance == "Classic" && language == .english {
+                    _ = try await mountedLines(RadioView(model: session.model, previewLabel: "PREVIEW"),
+                        size: CGSize(width: 374, height: 416), name: "information-standalone-codex")
+                    session.model.channel = .ai
+                    _ = try await mountedLines(ReaderRadioHost(model: session.model, actions: actions),
+                        size: CGSize(width: 374, height: 416), name: "information-news")
+                }
+                let calls = await session.provider.calls
+                precondition(calls == 0, "Information layout checks must not start inference")
+                await session.shutdown()
+            }
+        }
+        print("PASS native Information layout: inset navigation/status, visible channel caption and eight generated language/material/news/standalone frames")
     }
     @MainActor static func integratedPaperFeed() async throws {
         let sample = try await RadioReceiptPreview.Session.make(.article)

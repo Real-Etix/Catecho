@@ -6,6 +6,8 @@ struct CodexUsageView: View {
     let classic: Bool
     let visible: Bool
     let showSettings: () -> Void
+    // The integrated radio reserves a row for Feed / Reader / Library.
+    var compactLayout = false
     private func t(_ value: String) -> String { language.text(value) }
 
     var body: some View {
@@ -59,7 +61,7 @@ struct CodexUsageView: View {
                 }.frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
             } else {
                 activityChart(events: events, now: now)
-                    .padding(.top, 9)
+                    .padding(.top, compactLayout ? 5 : 9)
                 HStack {
                     Text(t("IN") + " " + compact(usage.input))
                     Spacer()
@@ -70,7 +72,7 @@ struct CodexUsageView: View {
                     .accessibilityLabel(t("Input") + " \(usage.input), " + t("Output") + " \(usage.output), " + t("Cached input") + " \(usage.cachedInput), " + t("Reasoning") + " \(usage.reasoning). " + t("Cached input is part of input; reasoning is part of output."))
             }
             Spacer(minLength: 2)
-            RadioDetentPicker(title: t("Time view"), selection: $monitor.window, options: CodexUsageWindow.allCases.map { ($0, t($0.label)) }, classic: classic)
+            RadioDetentPicker(title: t("Time view"), selection: $monitor.window, options: CodexUsageWindow.allCases.map { ($0, t($0.label)) }, classic: classic, labelHeight: compactLayout ? 13 : 25)
             HStack(spacing: 4) {
                 Circle().fill(Color.radioInk.opacity(0.65)).frame(width: 4, height: 4)
                 if let snapshot, snapshot.isIndexing {
@@ -114,7 +116,7 @@ struct CodexUsageView: View {
                     context.fill(Path(rect), with: .color(.radioInk.opacity(0.7)))
                 }
                 context.fill(Path(CGRect(x: 0, y: size.height - 0.5, width: size.width, height: 0.5)), with: .color(.radioInk.opacity(0.3)))
-            }.frame(height: 36)
+            }.frame(height: compactLayout ? 24 : 36)
             HStack { Text(t(range)); Spacer(); Text(t("Now")) }.font(.system(size: 8, design: .monospaced)).opacity(0.7)
         }.accessibilityElement(children: .ignore)
             .accessibilityLabel(t(range) + ": \(bins.reduce(0, CodexUsageWindow.add).formatted()) " + t("tokens") + ". " + t("Recorded bursts; tallest bar") + ": \(peak.formatted()).")

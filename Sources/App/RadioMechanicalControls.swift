@@ -50,6 +50,7 @@ struct RadioDetentPicker<Value: Hashable>: View {
     @Binding var selection: Value
     let options: [(Value, String)]
     let classic: Bool
+    var labelHeight: CGFloat = 25
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -60,7 +61,7 @@ struct RadioDetentPicker<Value: Hashable>: View {
                     Button { selection = option.0 } label: {
                         VStack(spacing: 4) {
                             Text(option.1).font(.system(size: 10, weight: selection == option.0 ? .semibold : .regular))
-                                .multilineTextAlignment(.center).lineLimit(2).frame(maxWidth: .infinity, minHeight: 25)
+                                .multilineTextAlignment(.center).lineLimit(2).frame(maxWidth: .infinity, minHeight: labelHeight)
                                 .foregroundStyle(selection == option.0 ? Color.radioInk : Color.radioInk.opacity(0.7))
                             ZStack {
                                 Circle().fill(RadioPlastic.edge.opacity(0.8)).frame(width: 3, height: 3)

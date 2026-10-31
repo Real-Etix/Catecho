@@ -164,7 +164,7 @@ struct RadioView: View {
                         TuningDial(classic: model.isClassic, active: active, channelIndex: readerMode ? (reader?.sourceIndex ?? 0) : (model.channels.firstIndex(of: model.channel) ?? 0))
                         Text(readerMode ? model.language.readerText(reader?.sourceCaption ?? "Source") : model.t("CHANNEL"))
                             .font(.system(size: 8, weight: .medium, design: .monospaced))
-                            .tracking(readerMode ? 0 : 1).lineLimit(1).frame(width: 76)
+                            .tracking(readerMode ? 0 : 1).lineLimit(1).frame(width: readerMode ? 76 : nil)
                     }
                 }
                 .buttonStyle(.plain).help(readerMode ? model.language.readerText("Next source") : model.t("Next channel"))
@@ -193,7 +193,7 @@ struct RadioView: View {
             }
             if let reader, readerMode { ReaderRadioView(actions: reader, localize: model.language.readerText) }
             else if model.channel == .codex {
-                CodexUsageView(monitor: model.codex, language: model.language, classic: model.isClassic, visible: model.isExpanded && !model.settingsOpen, showSettings: { model.settingsOpen = true })
+                CodexUsageView(monitor: model.codex, language: model.language, classic: model.isClassic, visible: model.isExpanded && !model.settingsOpen, showSettings: { model.settingsOpen = true }, compactLayout: reader != nil)
             } else { editionScreen }
         }
         .padding(.horizontal, 17).padding(.vertical, 12)

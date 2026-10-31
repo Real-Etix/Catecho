@@ -4,7 +4,23 @@ Updated 2026-11-01 (Asia/Shanghai). Base `267cae7`; branch `feat/radio-reader-re
 
 User approved the third generated image and added that receipt reveal must wait for the completed return flip. [Approved design](../superpowers/specs/2026-10-31-reader-dial-tear-design.md), [implementation plan](../superpowers/plans/2026-10-31-reader-dial-tear.md).
 
-Implementation, root acceptance and independent whole-stage review are complete. Review of `267cae7..8ca5c3c` found no Critical, Important or Minor issues. The **0.15.0/build32** app is active after the user's requested switch on 2026-11-01; the render matrix and verified ZIP remain available. Development preserved the running 0.14 app until that request. No new setup permissions are needed for these presentation changes.
+Implementation, root acceptance and independent whole-stage review are complete. Review of `267cae7..8ca5c3c` found no Critical, Important or Minor issues. The **0.15.1/build33** layout correction below is now active following the user's Information-mode bug report. Development preserved the running 0.14 app until the original activation request. No new setup permissions are needed for these presentation changes.
+
+## Information layout correction — 2026-11-01
+
+The user's screenshot exposed Codex content overflowing the shared 252-point LCD: navigation touched the top and the status crossed the bottom. A generated native regression reproduced navigation at y=56 and status ending at y=309 for an LCD spanning y=54…306. The integrated navigation row had not been included in Codex's vertical space budget.
+
+The correction reduces chart height and blank spacing in the integrated Codex panel and its time selector, preserving font sizes, numeric logic and controls. The standalone Codex/default settings pickers retain their defaults. Feed's dial regains its intrinsic horizontal width; the wider caption remains Reader-only. Shared casing/LCD size, paper outlet, Reader layout and flip/tear behavior are unchanged. Simply restoring the taller display was rejected because it displaced the channel caption into the outlet.
+
+`./test-radio-receipt-preview.sh` passed **12 groups**, including the new real-render bounds check, actual flip completion, joined paper movement, detached transient results, citation focus and desktop lifecycle. Classic/Flat English navigation is now at y=69/68, status ends at y=297, and the caption ends at y=383 above the outlet. The assertion requires at least eight points of bottom space; the original y=309 failure remains rejected. Eight generated Information frames cover both materials and three languages, plus news and standalone Codex. Root inspected Traditional/Simplified Chinese, news and standalone renders. Bounds assertions exercise populated English hourly data; empty/unavailable states and other display scaling were not independently added to this regression. Existing general-suite results above are historical, not rerun for this UI-only correction.
+
+Focused independent review found no Critical, Important or Minor findings. Logs/review are retained under `.superpowers/sdd/information-layout-*`. Durable native guidance now requires checking Information/Codex when changing the shared radio.
+
+- Active app: `dist/information-layout-preview/Catecho.app` — **0.15.1/build33**.
+- ZIP: `dist/Catecho-0.15.1-Information-Layout.zip`; SHA-256 `4ae69223cc59978b8c4df686b0d64bb16ec70e6bec5d2f85be821b9bc912e0e9`.
+- Production build passed; all 187 frozen inputs, 17 packaged resources, 25 upstream hashes and 10 browser assets match. Strict signature and ZIP integrity passed; all 20 archived bundle files match byte for byte.
+
+Applied the correction to the running app under the user's fix/activation request. Its Quit shortcut did not exit; normal macOS application termination succeeded, with old-process exit confirmed before opening 0.15.1. Only the patched app is running, left on 資訊 / Codex. Visible inspection confirmed the requested panel's tabs, status and channel caption fit their surfaces. No new capture or inference was started. Existing Chrome launcher and LaunchServices now target this exact build, with a private rollback copy and unchanged permissions. Await user feedback.
 
 ## Implementation evidence
 
@@ -29,7 +45,7 @@ A separately signed fixture with unique bundle identity, memory libraries and ge
 
 The fixture quit through its own menu. Process inspection confirmed it was gone and the existing 0.14 process remained open. No live AI provider, real source capture, OS permission flow or Chrome/Preview delivery was exercised in this presentation stage.
 
-## Artifacts
+## Original 0.15.0 delivery artifacts
 
 - App: `dist/reader-controls-preview/Catecho.app` — **0.15.0/build32**.
 - ZIP: `dist/Catecho-0.15.0-Reader-Controls.zip`.
