@@ -13,7 +13,7 @@ The design iterations established realistic printed typography/texture/tear, con
 | Immutable receipt/presentation/placement | Implemented `2f2429d`; scoped review approved, receipt/native regressions pass |
 | Shared expanded Reader and routing | Implemented `4a29a20`; scoped review approved; Save-feedback isolation correction included in Task 4 |
 | Radio mode/paper/window integration | Implemented `b72b384` + capture-state correction `c83007c`; re-review approved |
-| Synthetic native acceptance and reviewed build | Task 4 candidate built; native initial citation focus needs closure, whole-stage review and ZIP pending |
+| Synthetic native acceptance and reviewed build | Complete through `fb28042`; whole-stage re-review approved; signed 0.14.0/build31 and verified ZIP ready |
 
 ## Discovery and preview evidence
 
@@ -30,16 +30,16 @@ The design iterations established realistic printed typography/texture/tear, con
 
 ## Next action
 
-Finish Task 4 native visual/interaction inspection, whole-stage review from `96164b7`, and final artifact verification before ZIP delivery. Preserve the active 0.13.0/build30 app and existing Chrome connection; build the new native UI into a separate receipt-preview directory. Do not restart completed translation or other stages. [Translation status](TRANSLATION-STATUS.md) records the active delivery evidence.
+The reviewed local update is ready for user testing. Preserve the current session until the user requests switching to the update. No normal app restart, Chrome/native-host refresh or Service registration was performed during this stage. Do not restart completed Reader stages. [Translation status](TRANSLATION-STATUS.md) records the preceding activation.
 
 
-## Task 4 candidate
+## Verified local build
 
 The native fixture helper is `Sources/App/RadioReceiptPreview.swift`, outside Reader-only compile globs. Main dispatches only explicit `--render-receipts` / `--reader-receipt-preview` or the fixture-only plist marker. The production Desktop initializer is unchanged; an optional fixture initializer supplies generated models and bypasses integrations. The existing login-item preview guard also recognizes this fixture. Readings and Books expose Save-only feedback, so later Library search/removal errors cannot appear beside an older snapshot as its Save result.
 
 [Usage and verification commands](RECEIPT.md#synthetic-verification) describe the 21-frame matrix, exact original-code reference expansion, native composition and interactive fixture entry points. Build target: `dist/receipt-preview/Catecho.app`, version 0.14.0/build31, original bundle/executable identity and Service declaration. The production plist must not include the fixture marker. No activation or Chrome/Service registration change is part of this candidate.
 
-Task 4 logs and review handoff are in `.superpowers/sdd/receipt-task-4-report.md`. Passing synthetic tests does not establish live capture/permissions/provider or full accessibility acceptance. Final build/resource/signature checks, whole-stage review SHAs and ZIP hashes will be added after independent review.
+Task 4 logs and review handoff are in `.superpowers/sdd/receipt-task-4-report.md`. Passing synthetic tests does not establish live capture/permissions/provider or full accessibility acceptance. Final review and artifact evidence are recorded below.
 
 ### Focused verification
 
@@ -57,6 +57,29 @@ All checks below use generated input, memory stores or private temporary stores.
 The first long-text reading fixture also confirmed the pre-existing short-excerpt normalizer collapses within-paragraph whitespace. This stage retains that authoritative format; code-preservation acceptance uses Books and Translation, whose original blocks preserve indentation. The handoff composition uses a Book receipt and its original code source. No claim of verbatim code capture is added to ordinary short-excerpt readings.
 
 
-### Acceptance finding to close
+### Native citation investigation
 
-Native generated frames request the exact original Book/Translation source IDs and verify their code payloads, but the first scroll after mounting can stop before the requested passage is fully visible. Verify paper citation → fresh expanded Reader, then correct/cover initial post-layout focus if confirmed. Until this is closed, the code-reference frames and composition are diagnostic, and exact-reference visual acceptance is pending. Task 4 did not change the shared detail's scroll implementation.
+The initial synchronous150-ms offscreen images stopped before the requested code was fully visible. Root tested both a new and retained native Reader window through the isolated GUI: Translation source2 opens the original indented code above the action row. A mounted native bitmap regression also passes when the main executor can settle. This is a premature fixture-rendering issue, not a reproduced production scroll defect. Commit `2cf1020` fixes the fixture with bounded asynchronous native layout stabilization; scoped review approved, five native groups passed, and the final matrix was refreshed. Production citation scrolling remains unchanged.
+
+### Whole-stage review and closure
+
+Review covers `96164b7..efe0f47`, followed by renderer correction `2cf1020` and bundled UI correction `fb28042`. Final re-review approves delivery with no Critical/Important findings. Both Important findings are closed: all paper sizes retain kind/scope/coverage, and Summary controls distinguish actual result language from a staged target. Embedded/paper/detail Save feedback now shares exact snapshot attribution; the interactive idle fixture is accurately labelled.
+
+Final correction checks: workspace3, receipt5, language1, native8 and radio8 PASS groups (25 total). Native checks include24 rendered metadata variants across six heights, complete Q&A, staged Summary output, exact Book/Translation source code and bounded render failure. Earlier unchanged general-suite318 PASS and model/library/translation/shutdown evidence remain valid; they were not repeatedly rerun for presentation-only corrections.
+
+Root inspected the final generated radio, compact Chinese paper, original-code composition and changed metadata/language views. Isolated native GUI checks cover Source menu, Expand/collapse, Save/Library/Open, retained book scope/draft, Escape/paste, Feed/Reader, settings/tuck restoration and window zoom/reflow. Final GUI Save from Summary controls changes paper to Saved. Native AX no longer exposes the persistent inactive Output/Book mode labels; Summary, Translation and both Library categories have the appropriate actionable controls.
+
+One nonblocking accessibility Minor remains: a first-mounted immutable detail can briefly expose the inactive text label Translate to, which disappears after normal destination navigation. No hidden actionable picker was observed. Actual VoiceOver speech and system keyboard/accessibility settings were not changed or fully exercised; injected Reduce Motion tests passed. Live provider/capture/permission/menu-delivery acceptance remains separate.
+
+The generated Book/Q&A direct-setter fixture may label its result Previous result because it retains the preceding synthetic reading lane. Normal book inference and saved-book restore update that lane correctly. This fixture-only label limitation does not establish a production defect; its code references/coverage remain accurate.
+
+### Artifacts and verification
+
+- Source: `fb28042`, on `feat/radio-reader-receipt`; retained locally, no merge/push/public release.
+- App: `dist/receipt-preview/Catecho.app`, **0.14.0/build31**, original bundle/executable identity and unchanged translation Service declaration. Fixture marker absent from production metadata.
+- Build: `./build.sh dist/receipt-preview` exited0;154 input hashes still match. Strict ad-hoc signature,17 resources,25 unchanged vendored upstream hashes and10 unchanged browser assets verified.
+- Final render:32 PNGs/21 scenarios plus expanded views in `/private/tmp/CatechoReceiptReviewedFinal`; renderer exited0. Handoff copies: `dist/receipt-preview/article-Classic-en.png` and `radio-expanded-composition.png`.
+- ZIP: `dist/Catecho-0.14.0-Reader-Receipt.zip` (4234799 bytes). ZIP integrity passed; extracted app signature and every app file match the reviewed build.
+- SHA-256: `7482246621e4979b2b846ab81b1de71c4ebe4601ab509498fc2a1d476bcc516f`.
+
+Build/render logs are `/private/tmp/receipt-final-reviewed-build.log` and `/private/tmp/receipt-reviewed-final-render.log`. Detailed scoped/final review and acceptance records remain in ignored `.superpowers/sdd/receipt-*-report.md`, `receipt-final-review.md`, `receipt-final-re-review.md`, `receipt-citation-review.md`, and `receipt-root-acceptance.md`. This page is the durable public handoff; no personal captures or private source text were used.
