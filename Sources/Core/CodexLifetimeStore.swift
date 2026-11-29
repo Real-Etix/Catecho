@@ -29,8 +29,10 @@ final class CodexLifetimeStore {
             try execute("PRAGMA synchronous=FULL")
             try execute("PRAGMA cache_size=-2048")
             try execute("PRAGMA max_page_count=65536")
+            try begin()
             let version = try statement("PRAGMA user_version")
-            guard sqlite3_step(version) == SQLITE_ROW, sqlite3_column_int(version, 0) <= 1 else { throw Failure.storage }
+            guard sqlite3_step(version) == SQLITE_ROW, sqlite3_column_int(version, 0) <= 4 else { throw Failure.storage }
+            let schema = sqlite3_column_int(version, 0)
             sqlite3_reset(version)
             try execute("""
                 CREATE TABLE IF NOT EXISTS sessions (
@@ -43,16 +45,45 @@ final class CodexLifetimeStore {
                     id TEXT PRIMARY KEY, session TEXT NOT NULL REFERENCES sessions(id), at REAL NOT NULL,
                     input INTEGER NOT NULL, cached INTEGER NOT NULL, output INTEGER NOT NULL, reasoning INTEGER NOT NULL)
                 """)
+            if schema < 2 {
+                try execute("ALTER TABLE sessions ADD COLUMN missing_cache INTEGER NOT NULL DEFAULT 0")
+                // The original schema stored both an omitted counter and a reported zero as zero.
+                try execute("UPDATE usage SET cached=-1 WHERE input>0 AND cached=0")
+                try execute("DROP TRIGGER IF EXISTS accumulate")
+            }
             try execute("CREATE INDEX IF NOT EXISTS usage_session ON usage(session)")
+            if schema < 3 {
+                // V1 assumed a missing cumulative baseline was zero. V2 retained those deltas.
+                // A legacy session contains only cumulative entries. Replay restores verified counts.
+                try execute("UPDATE usage SET cached=-1 WHERE input>0 AND id GLOB 'legacy:*'")
+                try execute("""
+                    UPDATE sessions SET cached=CASE WHEN modern=0 THEN 0 ELSE cached END,
+                        missing_cache=(SELECT COUNT(*) FROM usage WHERE session=sessions.id AND cached<0)
+                    """)
+            }
             try execute("""
                 CREATE TRIGGER IF NOT EXISTS accumulate AFTER INSERT ON usage BEGIN
                     UPDATE sessions SET first=MIN(COALESCE(first, NEW.at), NEW.at), last=MAX(COALESCE(last, NEW.at), NEW.at),
-                        input=MIN(\(Self.cap), input+NEW.input), cached=MIN(\(Self.cap), cached+NEW.cached),
+                        input=MIN(\(Self.cap), input+NEW.input), cached=MIN(\(Self.cap), cached+MAX(0, NEW.cached)),
+                        missing_cache=missing_cache+(NEW.cached<0),
                         output=MIN(\(Self.cap), output+NEW.output), reasoning=MIN(\(Self.cap), reasoning+NEW.reasoning)
                     WHERE id=NEW.session;
                 END
                 """)
-            try execute("PRAGMA user_version=1")
+            try execute("""
+                CREATE TRIGGER IF NOT EXISTS recover_cache AFTER UPDATE OF cached ON usage
+                WHEN OLD.cached<0 AND NEW.cached>=0 BEGIN
+                    UPDATE sessions SET missing_cache=missing_cache-1, cached=MIN(\(Self.cap), cached+NEW.cached)
+                    WHERE id=NEW.session;
+                END
+                """)
+            if schema < 4 {
+                try migrateLegacyIDs()
+                try execute("UPDATE usage SET cached=0 WHERE input=0 AND cached<0")
+            }
+            try execute("PRAGMA user_version=4")
+            try execute("COMMIT")
+            transaction = false
             let rows = try statement("SELECT id, modern, mixed FROM sessions")
             var result = sqlite3_step(rows)
             while result == SQLITE_ROW {
@@ -66,6 +97,34 @@ final class CodexLifetimeStore {
             sqlite3_reset(rows)
             guard result == SQLITE_DONE else { throw Failure.storage }
         } catch { close(); throw error }
+    }
+    // Replay affected sessions through the ordinary insert and recovery triggers so that
+    // aliases collapse and even saturated session totals are recomputed from unique rows.
+    private func migrateLegacyIDs() throws {
+        try execute("""
+            CREATE TEMP TABLE legacy_replay AS SELECT * FROM usage
+            WHERE session IN (SELECT session FROM usage WHERE id GLOB 'legacy:*') ORDER BY rowid
+            """)
+        try execute("DELETE FROM usage WHERE session IN (SELECT session FROM legacy_replay)")
+        try execute("""
+            UPDATE sessions SET first=NULL, last=NULL, input=0, cached=0, missing_cache=0, output=0, reasoning=0
+            WHERE id IN (SELECT session FROM legacy_replay)
+            """)
+        let rows = try statement("SELECT id, session, at, input, cached, output, reasoning FROM legacy_replay ORDER BY rowid")
+        var result = sqlite3_step(rows)
+        while result == SQLITE_ROW {
+            let session = string(rows, 1)
+            let cached = sqlite3_column_int64(rows, 4)
+            let usage = CodexTokenUsage(input: sqlite3_column_int64(rows, 3), cachedInput: cached >= 0 ? cached : nil,
+                                        output: sqlite3_column_int64(rows, 5), reasoning: sqlite3_column_int64(rows, 6))
+            let event = CodexUsageEvent(id: CodexUsageEvent.canonicalID(string(rows, 0), session: session), sessionID: session,
+                                        recordedAt: Date(timeIntervalSince1970: sqlite3_column_double(rows, 2)), usage: usage)
+            try insertUsage(event)
+            result = sqlite3_step(rows)
+        }
+        sqlite3_reset(rows)
+        guard result == SQLITE_DONE else { throw Failure.storage }
+        try execute("DROP TABLE legacy_replay")
     }
     deinit { close() }
     private func close() {
@@ -91,7 +150,7 @@ final class CodexLifetimeStore {
         // and replacing its aggregate is atomic with the first identified record.
         try execute("DELETE FROM usage WHERE session=?", [.text(session)])
         let mixed = sqlite3_changes(db) > 0
-        try execute("UPDATE sessions SET modern=1, mixed=MAX(mixed, ?), first=NULL, last=NULL, input=0, cached=0, output=0, reasoning=0 WHERE id=?", [.integer(mixed ? 1 : 0), .text(session)])
+        try execute("UPDATE sessions SET modern=1, mixed=MAX(mixed, ?), first=NULL, last=NULL, input=0, cached=0, missing_cache=0, output=0, reasoning=0 WHERE id=?", [.integer(mixed ? 1 : 0), .text(session)])
         modernSessions.insert(session); hasMixedHistory = hasMixedHistory || mixed; changed = true
     }
     func noteMixedHistory(_ session: String) throws {
@@ -103,9 +162,18 @@ final class CodexLifetimeStore {
         if event.id.hasPrefix("legacy:"), modernSessions.contains(event.sessionID) { return }
         if event.id.hasPrefix("response:") { try markModern(event.sessionID) }
         try ensureSession(event.sessionID)
-        try execute("INSERT OR IGNORE INTO usage(id, session, at, input, cached, output, reasoning) VALUES (?, ?, ?, ?, ?, ?, ?)", [
+        try insertUsage(event)
+    }
+    private func insertUsage(_ event: CodexUsageEvent) throws {
+        // The v1 cached column is NOT NULL. Reserve -1 for an unreported counter.
+        try execute("""
+            INSERT INTO usage(id, session, at, input, cached, output, reasoning) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET cached=excluded.cached
+            WHERE usage.cached<0 AND excluded.cached>=0 AND usage.session=excluded.session
+                AND usage.input=excluded.input AND usage.output=excluded.output
+            """, [
             .text(event.id), .text(event.sessionID), .real(event.recordedAt.timeIntervalSince1970),
-            .integer(event.usage.input), .integer(event.usage.cachedInput), .integer(event.usage.output), .integer(event.usage.reasoning)
+            .integer(event.usage.input), .integer(event.usage.cachedInput ?? -1), .integer(event.usage.output), .integer(event.usage.reasoning)
         ])
         changed = changed || sqlite3_changes(db) > 0
     }
@@ -113,11 +181,11 @@ final class CodexLifetimeStore {
         if transaction { try execute("COMMIT"); transaction = false }
         guard changed else { return summaries }
         var values: [CodexSessionSummary] = []
-        let rows = try statement("SELECT id, last, input, cached, output, reasoning FROM sessions WHERE last IS NOT NULL ORDER BY last DESC, id")
+        let rows = try statement("SELECT id, last, input, cached, output, reasoning, missing_cache FROM sessions WHERE last IS NOT NULL ORDER BY last DESC, id")
         defer { sqlite3_reset(rows) }
         var result = sqlite3_step(rows)
         while result == SQLITE_ROW {
-            values.append(CodexSessionSummary(id: string(rows, 0), lastRecordedAt: Date(timeIntervalSince1970: sqlite3_column_double(rows, 1)), usage: CodexTokenUsage(input: sqlite3_column_int64(rows, 2), cachedInput: sqlite3_column_int64(rows, 3), output: sqlite3_column_int64(rows, 4), reasoning: sqlite3_column_int64(rows, 5))))
+            values.append(CodexSessionSummary(id: string(rows, 0), lastRecordedAt: Date(timeIntervalSince1970: sqlite3_column_double(rows, 1)), usage: CodexTokenUsage(input: sqlite3_column_int64(rows, 2), cachedInput: sqlite3_column_int64(rows, 6) == 0 ? sqlite3_column_int64(rows, 3) : nil, output: sqlite3_column_int64(rows, 4), reasoning: sqlite3_column_int64(rows, 5))))
             result = sqlite3_step(rows)
         }
         guard result == SQLITE_DONE else { throw Failure.storage }

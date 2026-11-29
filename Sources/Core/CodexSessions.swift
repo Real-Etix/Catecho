@@ -6,7 +6,7 @@ struct CodexSessionSummary: Identifiable, Sendable {
     let usage: CodexTokenUsage
 
     static func combinedUsage(_ sessions: [CodexSessionSummary]) -> CodexTokenUsage {
-        CodexTokenUsage(input: sessions.reduce(0) { CodexUsageWindow.add($0, $1.usage.input) }, cachedInput: sessions.reduce(0) { CodexUsageWindow.add($0, $1.usage.cachedInput) }, output: sessions.reduce(0) { CodexUsageWindow.add($0, $1.usage.output) }, reasoning: sessions.reduce(0) { CodexUsageWindow.add($0, $1.usage.reasoning) })
+        sessions.reduce(.zero) { $0.adding($1.usage) }
     }
 
     static func filter(_ events: [CodexUsageEvent], sessionID: String?) -> [CodexUsageEvent] {
@@ -17,8 +17,7 @@ struct CodexSessionSummary: Identifiable, Sendable {
         var sessions: [String: CodexSessionSummary] = [:]
         for event in events where event.recordedAt >= now.addingTimeInterval(-86400) && event.recordedAt <= now {
             let old = sessions[event.sessionID]
-            let add = CodexUsageWindow.add
-            let usage = CodexTokenUsage(input: add(old?.usage.input ?? 0, event.usage.input), cachedInput: add(old?.usage.cachedInput ?? 0, event.usage.cachedInput), output: add(old?.usage.output ?? 0, event.usage.output), reasoning: add(old?.usage.reasoning ?? 0, event.usage.reasoning))
+            let usage = (old?.usage ?? .zero).adding(event.usage)
             sessions[event.sessionID] = CodexSessionSummary(id: event.sessionID, lastRecordedAt: max(old?.lastRecordedAt ?? .distantPast, event.recordedAt), usage: usage)
         }
         return sessions.values.sorted { $0.lastRecordedAt == $1.lastRecordedAt ? $0.id < $1.id : $0.lastRecordedAt > $1.lastRecordedAt }

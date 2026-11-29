@@ -39,6 +39,8 @@ struct ReaderBookView: View {
     @State private var sourcesExpanded = false
     @State private var missingExpanded = false
     var onSource: ((Int) -> Void)? = nil
+    @Environment(\.readerText) var radioText
+    @Environment(\.readerRadioLayout) var inRadio
     var embedded = false
     var accessibilityActive = true
     var body: some View {
@@ -57,19 +59,30 @@ struct ReaderBookView: View {
             HStack {
                 Button("Book…", action: onChoose).disabled(model.isBusy || model.questions.isBusy || externalBusy)
                 Spacer()
-                Picker(selection: Binding(get: { model.language }, set: { model.changeLanguage($0) })) {
-                    Text("Source language").tag("source"); Text("English").tag("en")
-                    Text("简体中文").tag("zh-Hans"); Text("繁體中文").tag("zh-Hant")
-                } label: { Text(accessibilityActive ? "Output" : "").accessibilityHidden(!accessibilityActive) }
-                .accessibilityHidden(!accessibilityActive).frame(width: 230).disabled(model.isBusy || model.questions.isBusy || externalBusy)
+                if inRadio {
+                    ReaderChoice(title: radioText("Output language"), selection: Binding(get: { model.language }, set: model.changeLanguage), options: [("source", radioText("Source language"))] + [("en", "English"), ("zh-Hans", "简体中文"), ("zh-Hant", "繁體中文")])
+                        .disabled(model.isBusy || externalBusy || model.questions.isBusy)
+                } else {
+                    Picker(selection: Binding(get: { model.language }, set: { model.changeLanguage($0) })) {
+                        Text("Source language").tag("source"); Text("English").tag("en")
+                        Text("简体中文").tag("zh-Hans"); Text("繁體中文").tag("zh-Hant")
+                    } label: { Text(accessibilityActive ? "Output" : "").accessibilityHidden(!accessibilityActive) }
+                    .accessibilityHidden(!accessibilityActive).frame(width: 230).disabled(model.isBusy || model.questions.isBusy || externalBusy)
+                }
             }
-            Picker(selection: Binding(get: { model.pane }, set: { model.selectPane($0) })) {
-                Text("Summary").tag(ReaderBookModel.Pane.summary)
-                Text("Ask").tag(ReaderBookModel.Pane.ask)
-            } label: { Text(accessibilityActive ? "Book mode" : "").accessibilityHidden(!accessibilityActive) }
-            .accessibilityHidden(!accessibilityActive).pickerStyle(.segmented).disabled(model.isBusy || model.questions.isBusy)
+            if inRadio {
+                ReaderChoice(title: radioText("Book mode"), selection: Binding(get: { model.pane }, set: model.selectPane),
+                    options: [(.summary, radioText("Summary")), (.ask, radioText("Ask"))])
+                    .disabled(model.isBusy || model.questions.isBusy)
+            } else {
+                Picker(selection: Binding(get: { model.pane }, set: { model.selectPane($0) })) {
+                    Text("Summary").tag(ReaderBookModel.Pane.summary)
+                    Text("Ask").tag(ReaderBookModel.Pane.ask)
+                } label: { Text(accessibilityActive ? "Book mode" : "").accessibilityHidden(!accessibilityActive) }
+                .accessibilityHidden(!accessibilityActive).pickerStyle(.segmented).disabled(model.isBusy || model.questions.isBusy)
+            }
             if externalBusy { Text("Finish or cancel the current reading before starting book work.").font(.system(size: 12)) }
-            ScrollView {
+            ReaderPaneScroll {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     if let document = model.document {
                         Text(document.title).font(.system(size: 22, weight: .semibold, design: .serif)).fixedSize(horizontal: false, vertical: true)
@@ -146,8 +159,8 @@ struct ReaderBookView: View {
                         if let onAskBook { onAskBook() } else { model.selectBook(); model.questions.ask() }
                     })
             }
-        }.padding(20).frame(width: embedded ? nil : 470, height: embedded ? nil : 650).frame(maxWidth: embedded ? .infinity : nil, maxHeight: embedded ? .infinity : nil)
-            .foregroundStyle(Color.radioInk).background(Color.radioCream)
+        }.padding(inRadio ? 2 : 20).frame(width: embedded ? nil : 470, height: embedded ? nil : 650).frame(maxWidth: embedded ? .infinity : nil, maxHeight: embedded ? .infinity : nil)
+            .foregroundStyle(Color.radioInk).background(inRadio ? Color.clear : Color.radioCream)
             .tint(Color(red: 0.27, green: 0.36, blue: 0.25)).preferredColorScheme(.light)
             .onAppear(perform: restorePageDraft)
             .onChange(of: model.documentRevision) { _, _ in restorePageDraft(); sourcesExpanded = false }
@@ -170,12 +183,20 @@ struct ReaderBookView: View {
     }
     @ViewBuilder private func scope(_ document: ReaderBookDocument) -> some View {
         if document.format == .epub {
-            Picker("Chapter", selection: Binding(get: {
+            if inRadio {
+                ReaderChoice(title: radioText("Chapter"), selection: Binding(get: {
                 model.selectedUnitIDs == document.units.map(\.id) ? 0 : document.units.first(where: { model.selectedUnitIDs.contains($0.id) })?.sectionID ?? 0
-            }, set: { if $0 == 0 { model.selectBook() } else { model.selectSection($0) } })) {
-                Text("Whole book").tag(0)
-                ForEach(document.sections) { section in Text(section.title).tag(section.id) }
-            }.disabled(model.isBusy || model.questions.isBusy || externalBusy)
+            }, set: { if $0 == 0 { model.selectBook() } else { model.selectSection($0) } }),
+                    options: [(0, radioText("Whole book"))] + document.sections.map { ($0.id, $0.title) })
+                    .disabled(model.isBusy || model.questions.isBusy || externalBusy)
+            } else {
+                Picker("Chapter", selection: Binding(get: {
+                    model.selectedUnitIDs == document.units.map(\.id) ? 0 : document.units.first(where: { model.selectedUnitIDs.contains($0.id) })?.sectionID ?? 0
+                }, set: { if $0 == 0 { model.selectBook() } else { model.selectSection($0) } })) {
+                    Text("Whole book").tag(0)
+                    ForEach(document.sections) { section in Text(section.title).tag(section.id) }
+                }.disabled(model.isBusy || model.questions.isBusy || externalBusy)
+            }
         } else {
             HStack {
                 Text("Physical pages").font(.system(size: 12))
@@ -184,7 +205,7 @@ struct ReaderBookView: View {
                 TextField("Last", text: lastPageBinding).frame(width: 42).accessibilityLabel("Last physical page")
                 Button("Use range") { model.selectPages(first: Int(firstPageBinding.wrappedValue) ?? 0, last: Int(lastPageBinding.wrappedValue) ?? 0) }
                 Button("All") { model.selectBook(); firstPageBinding.wrappedValue = "1"; lastPageBinding.wrappedValue = String(document.units.count) }
-            }.textFieldStyle(.roundedBorder).controlSize(.small).disabled(model.isBusy || model.questions.isBusy || externalBusy)
+            }.controlSize(.small).disabled(model.isBusy || model.questions.isBusy || externalBusy)
         }
     }
     @ViewBuilder private func resultView(_ result: ReaderBookResult, document: ReaderBookDocument) -> some View {

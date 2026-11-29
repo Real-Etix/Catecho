@@ -10,6 +10,7 @@ import CryptoKit
     /// A projection of controller-owned capture work, never a second job owner.
     enum CaptureState { case idle, active, retiring }
     @Published private(set) var captureState: CaptureState = .idle
+    @Published var showsWorkspaceInRadio = false
     @Published private(set) var mode: Mode = .feed
     @Published private(set) var destination: Destination = .summary
     @Published private(set) var libraryCategory: LibraryCategory = .readings

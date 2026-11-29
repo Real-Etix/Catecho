@@ -27,8 +27,8 @@ import Darwin
         let title = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "Selected text"
         return try ReaderCapture(schemaVersion: 1, kind: .selection, title: title, text: text, sourceURL: nil).validated()
     }
-    static func clipboard() throws -> ReaderCapture {
-        guard let text = NSPasteboard.general.string(forType: .string) else { throw ReaderError("The clipboard has no text. Copy an excerpt and try again.") }
+    static func clipboard(from pasteboard: NSPasteboard = .general) throws -> ReaderCapture {
+        guard let text = pasteboard.string(forType: .string) else { throw ReaderError("The clipboard has no text. Copy an excerpt and try again.") }
         return try ReaderCapture(schemaVersion: 1, kind: .clipboard, title: "Copied text", text: text, sourceURL: nil).validated()
     }
     static func screenRegion(executableURL: URL = URL(fileURLWithPath: "/usr/sbin/screencapture"),

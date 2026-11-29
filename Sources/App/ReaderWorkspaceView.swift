@@ -8,6 +8,7 @@ struct ReaderWorkspaceView: View {
     @ObservedObject var translation: ReaderTranslationModel
     @ObservedObject var presentation: ReaderPresentationModel
     @ObservedObject var state: ReaderWorkspaceState
+    var inRadio: Bool
     var localize: (String) -> String = { $0 }
     var onBook: () -> Void = {}
     var onSelection: () -> Void = {}
@@ -59,7 +60,8 @@ struct ReaderWorkspaceView: View {
          onCopyReceipt: @escaping () -> Void = {},
          onSaveReceipt: @escaping () -> Void = {},
          onSaveSnapshot: ((ReaderReceiptSnapshot) -> Void)? = nil,
-         showingBook: Bool = false) {
+         showingBook: Bool = false, inRadio: Bool = false) {
+        self.inRadio = inRadio
         let translation = translation ?? ReaderTranslationModel()
         self.reader = reader; self.library = library; self.book = book; self.books = books; self.translation = translation
         let resolved = presentation ?? ReaderPresentationModel(reader: reader, book: book, translation: translation)
@@ -99,11 +101,30 @@ struct ReaderWorkspaceView: View {
     private var externalBookBusy: Bool { presentation.captureState != .idle || reader.isBusy || reader.hasPendingWork || translation.hasPendingWork }
     var body: some View {
         VStack(spacing: 0) {
-            ReaderWorkspaceChrome(presentation: presentation, localize: localize,
-                onNavigate: state.navigate, onLibrary: { state.showLibrary() }, onClose: onClose,
-                onSelection: onSelection, onClipboard: onClipboard, onScreen: onScreen, onVideo: onVideo,
-                onMediaFile: onMediaFile, onBook: { state.navigate(.book); onBook() }, onTranslateClipboard: onTranslateClipboard,
-                sourcesBusy: reader.isBusy || externalReadingBusy)
+            if inRadio && presentation.destination != .library {
+                HStack {
+                    Menu {
+                        ForEach([ReaderPresentationModel.Destination.summary, .book, .translation, .library], id: \.self) { destination in
+                            Button(localize(title(destination))) {
+                                if destination == .library { state.showLibrary() } else { state.navigate(destination) }
+                            }
+                        }
+                        Divider()
+                        ReaderSourceMenuItems(localize: localize, onSelection: onSelection, onClipboard: onClipboard,
+                            onScreen: onScreen, onVideo: onVideo, onMediaFile: onMediaFile,
+                            onBook: { state.navigate(.book); onBook() }, onTranslateClipboard: onTranslateClipboard)
+                            .disabled(reader.isBusy || externalReadingBusy)
+                    } label: { Text(localize(title(presentation.destination))) }.readerMenuSurface()
+                    Spacer()
+                    Button(localize("Back to Reader"), action: onClose)
+                }.padding(.bottom, 4)
+            } else if !inRadio {
+                ReaderWorkspaceChrome(presentation: presentation, localize: localize,
+                    onNavigate: state.navigate, onLibrary: { state.showLibrary() }, onClose: onClose,
+                    onSelection: onSelection, onClipboard: onClipboard, onScreen: onScreen, onVideo: onVideo,
+                    onMediaFile: onMediaFile, onBook: { state.navigate(.book); onBook() }, onTranslateClipboard: onTranslateClipboard,
+                    sourcesBusy: reader.isBusy || externalReadingBusy)
+            }
             if presentation.captureState != .idle {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
@@ -114,12 +135,57 @@ struct ReaderWorkspaceView: View {
                 }.font(.system(size: 12)).padding(.horizontal, 20).padding(.vertical, 10)
             }
             if presentation.destination == .library {
-                Picker(localize("Library"), selection: Binding(get: { presentation.libraryCategory }, set: state.selectLibraryCategory)) {
-                    Text(localize("Readings")).tag(ReaderPresentationModel.LibraryCategory.readings)
-                    Text(localize("Books")).tag(ReaderPresentationModel.LibraryCategory.books)
-                }.pickerStyle(.segmented).padding(.horizontal, 20).padding(.top, 12)
+                if inRadio {
+                    libraryHeader
+                } else {
+                    Picker(localize("Library"), selection: Binding(get: { presentation.libraryCategory }, set: state.selectLibraryCategory)) {
+                        Text(localize("Readings")).tag(ReaderPresentationModel.LibraryCategory.readings)
+                        Text(localize("Books")).tag(ReaderPresentationModel.LibraryCategory.books)
+                    }.pickerStyle(.segmented).padding(.horizontal, 20).padding(.top, 12)
+                }
             }
-            ZStack {
+            if inRadio {
+                ScrollView { panes }.id(presentation.destination).clipped()
+            } else { panes }
+
+        }.environment(\.readerText, localize).environment(\.readerRadioLayout, inRadio).controlSize(inRadio ? .small : .regular)
+            .background(inRadio ? Color.clear : Color.radioCream).foregroundStyle(Color.radioInk)
+            .tint(Color(red: 0.27, green: 0.36, blue: 0.25)).preferredColorScheme(.light)
+    }
+    private var libraryHeader: some View {
+        let readings = presentation.libraryCategory == .readings
+        return VStack(spacing: 6) {
+            HStack(spacing: 2) {
+                ForEach([ReaderPresentationModel.LibraryCategory.readings, .books], id: \.self) { category in
+                    let selected = category == presentation.libraryCategory
+                    Button { if !selected { state.selectLibraryCategory(category) } } label: {
+                        Text(localize(category == .readings ? "Readings" : "Books"))
+                            .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                            .frame(maxWidth: .infinity, minHeight: 25)
+                            .background(selected ? Color.radioCream : .clear, in: RoundedRectangle(cornerRadius: 3))
+                            .contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }.padding(2).background(Color.radioInk.opacity(0.10), in: RoundedRectangle(cornerRadius: 5))
+            HStack(spacing: 6) {
+                TextField(localize(readings ? "Search saved readings" : "Search saved books"),
+                    text: readings ? $library.query : $books.query)
+                    .onSubmit { if readings { library.search() } else { books.search() } }
+                Button(localize("Search")) { if readings { library.search() } else { books.search() } }
+                    .fixedSize().keyboardShortcut(.return, modifiers: .command)
+            }
+        }.padding(.bottom, 5)
+    }
+    private func title(_ destination: ReaderPresentationModel.Destination) -> String {
+        switch destination {
+        case .summary: "Summary"
+        case .book: "Book"
+        case .translation: "Translation"
+        case .library: "Library"
+        }
+    }
+    private var panes: some View {
+        ZStack {
                 readingControls.workspaceDestination(isActive(.summary))
                 bookControls.workspaceDestination(isActive(.book))
                 ReaderTranslationView(model: translation, onTranslate: onTranslate, onClipboard: onTranslateClipboard,
@@ -140,8 +206,6 @@ struct ReaderWorkspaceView: View {
                         .id(snapshot.id)
                 }
             }
-        }.background(Color.radioCream).foregroundStyle(Color.radioInk)
-            .tint(Color(red: 0.27, green: 0.36, blue: 0.25)).preferredColorScheme(.light)
     }
     var readingControls: ReaderView {
         ReaderView(model: reader, library: library, onSelection: onSelection, onClipboard: onClipboard,
@@ -171,6 +235,34 @@ struct ReaderWorkspaceView: View {
 }
 private extension View {
     func workspaceDestination(_ active: Bool) -> some View {
-        opacity(active ? 1 : 0).allowsHitTesting(active).disabled(!active).accessibilityHidden(!active)
+        modifier(ReaderDestinationVisibility(active: active))
+    }
+}
+
+private struct ReaderDestinationVisibility: ViewModifier {
+    @Environment(\.readerRadioLayout) var inRadio
+    let active: Bool
+    @ViewBuilder func body(content: Content) -> some View {
+        if inRadio {
+            if active { content }
+        } else {
+            content.opacity(active ? 1 : 0).allowsHitTesting(active).disabled(!active).accessibilityHidden(!active)
+        }
+    }
+}
+
+private struct ReaderRadioLayoutKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var readerRadioLayout: Bool {
+        get { self[ReaderRadioLayoutKey.self] }
+        set { self[ReaderRadioLayoutKey.self] = newValue }
+    }
+}
+
+struct ReaderPaneScroll<Content: View>: View {
+    @Environment(\.readerRadioLayout) var inRadio
+    @ViewBuilder var content: () -> Content
+    var body: some View {
+        if inRadio { content() } else { ScrollView { content() } }
     }
 }

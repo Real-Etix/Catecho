@@ -7,14 +7,15 @@ enum ResetAnnouncements {
     static func parse(_ data: Data, now: Date = Date()) throws -> FeedBatch {
         // Decode rows independently so a malformed entry cannot hide all valid announcements.
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let rows = object["data"] as? [[String: Any]] else {
+              let rows = object["data"] as? [Any] else {
             throw FeedError.message("The reset tracker returned unreadable data.")
         }
         var items: [RadioItem] = []
         var seen = Set<String>()
         var invalid = 0
         var candidates = 0
-        for row in rows {
+        for entry in rows {
+            guard let row = entry as? [String: Any] else { candidates += 1; invalid += 1; continue }
             // The API also publishes community-observed events. They are outside this
             // station's X-announcement scope, rather than a source failure.
             if (row["source"] as? [String: Any])?["type"] as? String == "observed" { continue }

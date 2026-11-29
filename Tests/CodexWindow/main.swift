@@ -24,5 +24,31 @@ import Foundation
         precondition(CodexUsageWindow.lifetime.total(events, now: now).total == 2310)
         precondition(CodexUsageWindow.lifetime.bins(events, now: now) == hours)
         print("PASS lifetime selection counts all supplied past events and keeps its chart explicitly recent")
+
+        let mixed = CodexTokenUsage(input: 1_000, cachedInput: 750, output: 200, reasoning: 100)
+        precondition(mixed.uncachedInput == 250 && mixed.cacheHitRate == 0.75)
+        precondition(mixed.total == 1_200 && mixed.cachedInput! + mixed.uncachedInput! == mixed.input)
+        print("PASS cache breakdown partitions input without subtracting or double-counting cached tokens")
+        let uncached = CodexTokenUsage(input: 500, cachedInput: 0, output: 100, reasoning: 0)
+        let cached = CodexTokenUsage(input: 500, cachedInput: 500, output: 100, reasoning: 0)
+        precondition(uncached.uncachedInput == 500 && uncached.cacheHitRate == 0)
+        precondition(cached.uncachedInput == 0 && cached.cacheHitRate == 1)
+        print("PASS no-cache and all-cache input report zero and one hundred percent")
+        let noInput = CodexTokenUsage(input: 0, cachedInput: 0, output: 100, reasoning: 50)
+        precondition(noInput.uncachedInput == 0 && noInput.cacheHitRate == nil && noInput.total == 100)
+        let expired = CodexUsageWindow.minute.total(events, now: now.addingTimeInterval(61))
+        precondition(expired.uncachedInput == 0 && expired.cacheHitRate == nil)
+        print("PASS zero input and expired activity leave cache-hit rate unavailable rather than claiming zero percent")
+        let weighted = [
+            CodexUsageEvent(id: "cached", sessionID: "fixture", recordedAt: now, usage: cached),
+            CodexUsageEvent(id: "mixed", sessionID: "fixture", recordedAt: now, usage: mixed)
+        ]
+        let combined = CodexUsageWindow.minute.total(weighted, now: now)
+        precondition(combined.input == 1_500 && combined.cachedInput == 1_250 && combined.uncachedInput == 250)
+        precondition(abs(combined.cacheHitRate! - 5.0 / 6.0) < 0.000_001)
+        print("PASS aggregate cache-hit rate is weighted by input tokens, not averaged across records")
+        let large = CodexTokenUsage(input: Int64.max / 2, cachedInput: Int64.max / 4, output: 0, reasoning: 0)
+        precondition(large.uncachedInput == large.input - large.cachedInput! && large.cacheHitRate == 0.5)
+        print("PASS large recorded counts calculate the rate without integer multiplication overflow")
     }
 }

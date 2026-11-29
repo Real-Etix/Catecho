@@ -67,7 +67,7 @@ struct RadioSettings: View {
                 Text(model.t(validation)).font(.system(size: 10)).foregroundStyle(Color(red: 0.43, green: 0.30, blue: 0.17))
                     .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 5)
             }
-            footer
+            footer.fixedSize(horizontal: false, vertical: true).padding(.bottom, 17)
         }
         .frame(width: 350, height: 392)
         .background(RadioRearHousing(classic: model.isClassic))
@@ -76,6 +76,10 @@ struct RadioSettings: View {
         .tint(Workshop.brass)
         .buttonStyle(RadioServiceButtonStyle(classic: model.isClassic))
         .onAppear { draft = model.configuration; stockInput = draft.stockSymbols.joined(separator: ", ") }
+        .onChange(of: model.resetStationRequest) { _, _ in
+            if save(close: true) { model.onRevealResetStation?() }
+            else { onReturnRejected() }
+        }
         .onChange(of: returnRequest) { _, _ in
             if !save(close: true) { onReturnRejected() }
         }

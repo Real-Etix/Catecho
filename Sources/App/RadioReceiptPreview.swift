@@ -1,13 +1,24 @@
 import AppKit
 import SwiftUI
 
-/// Explicit fixture entry points only. Generated text, memory stores and unique
-/// preferences; no capture integrations, inbox, account or Service registration.
+/// Isolated receipt fixtures and the separately requested live clipboard/video trial.
 enum RadioReceiptPreview {
-    static var isFixtureProcess: Bool {
-        CommandLine.arguments.contains("--reader-receipt-preview") ||
-        CommandLine.arguments.contains("--render-receipts") ||
-        Bundle.main.object(forInfoDictionaryKey: "CatechoSyntheticReceiptPreview") as? Bool == true
+    enum LaunchMode { case fixture, liveTrial }
+    static func launchMode(arguments: [String], info: [String: Any]) -> LaunchMode? {
+        if arguments.contains("--reader-receipt-preview") || arguments.contains("--render-receipts") ||
+            info["CatechoSyntheticReceiptPreview"] as? Bool == true { return .fixture }
+        if arguments.contains("--reader-live-input-trial") || info["CatechoLiveInputPreview"] as? Bool == true { return .liveTrial }
+        return nil
+    }
+    static let processMode = launchMode(arguments: CommandLine.arguments, info: Bundle.main.infoDictionary ?? [:])
+    static var isFixtureProcess: Bool { processMode == .fixture }
+    static var isLiveTrialProcess: Bool { processMode == .liveTrial }
+    private struct SampleMedia: ReaderMediaReading {
+        func read(_ request: ReaderMediaRequest) async throws -> ReaderCapture {
+            .init(schemaVersion: 1, kind: .transcript, title: "Generated captions",
+                text: "[00:00:00] A finite edition gives readers a stopping point.\n\n[00:00:12] The second passage preserves the original evidence.",
+                sourceURL: nil)
+        }
     }
     enum Scenario: String, CaseIterable {
         case article, video, book, partial, question, translation, library, idle, loading, error
@@ -27,12 +38,12 @@ enum RadioReceiptPreview {
     /// Generated selector with a short, cancellation-insensitive cleanup interval.
     /// It never accesses the display and cannot keep fixture Quit waiting forever.
     @MainActor final class CaptureGate {
-        var continuation: CheckedContinuation<ReaderCapture?, Never>?
+        var continuation: CheckedContinuation<ReaderCapture?, Error>?
         private var activeID: UUID?
-        func capture() async -> ReaderCapture? {
+        func capture() async throws -> ReaderCapture? {
             let id = UUID(); activeID = id
-            return await withTaskCancellationHandler {
-                await withCheckedContinuation { continuation = $0 }
+            return try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation = $0 }
             } onCancel: { [weak self] in
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(650))
@@ -41,7 +52,8 @@ enum RadioReceiptPreview {
                 }
             }
         }
-        func finish() { activeID = nil; continuation?.resume(returning: nil); continuation = nil }
+        func finish(_ result: ReaderCapture? = nil) { activeID = nil; continuation?.resume(returning: result); continuation = nil }
+        func fail() { activeID = nil; continuation?.resume(throwing: ReaderError("Generated selector error")); continuation = nil }
     }
     @MainActor final class Session {
         let preferences: UserDefaults
@@ -60,10 +72,13 @@ enum RadioReceiptPreview {
                 hasReceipt: controller.presentation.receipt != nil)
         }
         var progress: CGFloat { scenario == .midFeed ? 0.45 : 1 }
-        private init() {
+        private init(liveInputs: Bool = false) {
             preferences = UserDefaults(suiteName: suite)!
             let selector = capture
-            controller = ReaderController(provider: provider, captureScreen: { await selector.capture() }, integrationEnabled: false,
+            controller = ReaderController(provider: liveInputs ? nil : provider, captureScreen: { try await selector.capture() },
+                sampleTextCapture: liveInputs ? nil : { kind in
+                    .init(schemaVersion: 1, kind: kind, title: "A smaller search space · sample", text: Session.code, sourceURL: nil)
+                }, sampleMedia: liveInputs ? nil : SampleMedia(), integrationEnabled: false, liveInputPreview: liveInputs,
                 libraryStore: ReaderMemoryLibraryStore(), bookProvider: ReaderPreviewBookProvider(),
                 bookStore: ReaderMemoryBookStore(), questionProvider: ReaderPreviewQuestionProvider(),
                 translationProvider: ReaderPreviewTranslationProvider(), translationPreferences: ReaderTranslationMemoryPreferences())
@@ -81,6 +96,11 @@ enum RadioReceiptPreview {
             session.model.language = language; session.model.appearance = appearance
             session.controller.localize = language.readerText
             try await session.prepare(scenario)
+            return session
+        }
+        static func makeLiveInputTrial() async throws -> Session {
+            let session = Session(liveInputs: true)
+            try await session.prepare(.idle)
             return session
         }
         func prepare(_ value: Scenario) async throws {
@@ -288,12 +308,23 @@ enum RadioReceiptPreview {
                 do {
                     let args = CommandLine.arguments
                     let value = args.firstIndex(of: "--receipt-scenario").flatMap { args.indices.contains($0 + 1) ? Scenario(rawValue: args[$0 + 1]) : nil } ?? .article
-                    let session = try await Session.make(value)
+                    let informationPreview = Bundle.main.object(forInfoDictionaryKey: "CatechoSyntheticInformationPreview") as? Bool == true
+                    let startPreview = Bundle.main.object(forInfoDictionaryKey: "CatechoSyntheticStartPreview") as? Bool == true
+                    let liveInputs = RadioReceiptPreview.isLiveTrialProcess
+                    let session = try await (liveInputs ? Session.makeLiveInputTrial() : Session.make(informationPreview || startPreview ? .idle : value))
+                    if informationPreview {
+                        session.model.configuration.enabledChannels = ["codex"]
+                        session.model.channel = .codex
+                        session.controller.presentation.setMode(.feed)
+                    }
                     let desktop = DesktopController(receiptPreview: session)
                     self.desktop = desktop
                     NSApp.delegate = desktop
                     desktop.applicationDidFinishLaunching(notification)
-                    installMenu(session)
+                    if Bundle.main.object(forInfoDictionaryKey: "CatechoSyntheticWorkspacePreview") as? Bool == true {
+                        session.controller.show()
+                    }
+                    if liveInputs { ReaderMediaInput.ensureEditingMenu() } else { installMenu(session) }
                 } catch { print("Synthetic receipt preview failed: \(error)"); NSApp.terminate(nil) }
             }
         }

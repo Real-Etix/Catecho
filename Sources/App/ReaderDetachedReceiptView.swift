@@ -27,7 +27,7 @@ struct ReaderDetachedReceiptView: View {
                         .accessibilityLabel(localize("Drag to move receipt"))
                     Button(action: onClose) { Image(systemName: "xmark").font(.system(size: 9)).frame(width: 24, height: 20) }
                         .buttonStyle(.plain).help(localize("Close receipt")).accessibilityLabel(localize("Close receipt"))
-                }.frame(height: 20)
+                }.frame(height: layout.paperHeight < 230 ? 20 : 34, alignment: .top)
             }
             .onExitCommand(perform: onClose)
             .preferredColorScheme(.light)

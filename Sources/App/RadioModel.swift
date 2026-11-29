@@ -28,6 +28,7 @@ final class RadioModel: ObservableObject {
     } }
     @Published var resetNotificationStatus = "Alerts are off"
     var onResetAlertsChange: ((Bool) -> Void)?
+    var onRevealResetStation: (() -> Void)?
     var onResetAnnouncement: ((RadioItem) -> Void)?
     var onNotificationSettings: (() -> Void)?
     private var resetLedger = ResetAlertLedger()
@@ -41,6 +42,7 @@ final class RadioModel: ObservableObject {
     @Published var botRoomReserved = false
     @Published var botOriginCorrection: CGFloat = 0
     @Published var botVerticalCorrection: CGFloat = 0
+    @Published var resetStationRequest = 0
     @Published var settingsOpen = false { didSet { syncCodex(); onSurfaceChange?() } }
     @Published private(set) var setupOpen = false { didSet { syncCodex(); onSurfaceChange?() } }
     @Published var cacheWarning: String?

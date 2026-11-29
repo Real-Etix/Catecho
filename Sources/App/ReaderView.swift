@@ -32,6 +32,8 @@ struct ReaderView: View {
         if let onRetry { onRetry() } else { model.retry() }
     }
     var onSource: ((Int) -> Void)? = nil
+    @Environment(\.readerText) var radioText
+    @Environment(\.readerRadioLayout) var inRadio
     var embedded = false
     var accessibilityActive = true
     var localize: (String) -> String = { $0 }
@@ -63,18 +65,23 @@ struct ReaderView: View {
             }.disabled(model.isBusy || externalBusy).padding(.bottom, 12)
             }
             HStack {
-                Text(model.document?.capture.kind.rawValue.capitalized ?? (model.isPreparingMedia ? "Media transcript" : "Choose an excerpt"))
+                if !inRadio { Text(model.document?.capture.kind.rawValue.capitalized ?? (model.isPreparingMedia ? "Media transcript" : "Choose an excerpt"))
                     .font(.system(size: 11, weight: .semibold)).textCase(.uppercase)
-                Spacer()
-                Picker(selection: Binding(get: { model.language }, set: { model.stageLanguage($0) })) {
-                    Text("Source language").tag("source")
-                    Text("English").tag("en")
-                    Text("简体中文").tag("zh-Hans")
-                    Text("繁體中文").tag("zh-Hant")
-                } label: { Text(accessibilityActive ? "Output" : "").accessibilityHidden(!accessibilityActive) }
-                .accessibilityHidden(!accessibilityActive).frame(width: 195).disabled(model.isBusy || externalBusy)
+                Spacer() }
+                if inRadio {
+                    ReaderChoice(title: radioText("Output language"), selection: Binding(get: { model.language }, set: model.stageLanguage), options: [("source", radioText("Source language"))] + [("en", "English"), ("zh-Hans", "简体中文"), ("zh-Hant", "繁體中文")])
+                        .disabled(model.isBusy || externalBusy)
+                } else {
+                    Picker(selection: Binding(get: { model.language }, set: { model.stageLanguage($0) })) {
+                        Text("Source language").tag("source")
+                        Text("English").tag("en")
+                        Text("简体中文").tag("zh-Hans")
+                        Text("繁體中文").tag("zh-Hant")
+                    } label: { Text(accessibilityActive ? "Output" : "").accessibilityHidden(!accessibilityActive) }
+                    .accessibilityHidden(!accessibilityActive).frame(width: 195).disabled(model.isBusy || externalBusy)
+                }
             }.padding(10).background(sage, in: RoundedRectangle(cornerRadius: 6))
-            ScrollView {
+            ReaderPaneScroll {
                 VStack(alignment: .leading, spacing: 14) {
                     if let document = model.document {
                         Text(document.capture.title.isEmpty ? "Captured excerpt" : document.capture.title)
@@ -147,8 +154,8 @@ struct ReaderView: View {
                 if model.pendingCount > 0 { Button("Next capture (\(model.pendingCount))", action: onNext).disabled(model.isBusy || externalBusy) }
             }.padding(.top, 12).frame(minHeight: 30)
         }
-        .padding(20).frame(width: embedded ? nil : 470, height: embedded ? nil : 650).frame(maxWidth: embedded ? .infinity : nil, maxHeight: embedded ? .infinity : nil)
-        .foregroundStyle(Color.radioInk).background(Color.radioCream)
+        .padding(inRadio ? 2 : 20).frame(width: embedded ? nil : 470, height: embedded ? nil : 650).frame(maxWidth: embedded ? .infinity : nil, maxHeight: embedded ? .infinity : nil)
+        .foregroundStyle(Color.radioInk).background(inRadio ? Color.clear : Color.radioCream)
         .tint(Color(red: 0.27, green: 0.36, blue: 0.25)).preferredColorScheme(.light)
     }
 }

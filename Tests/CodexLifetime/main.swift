@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 
 @main struct LifetimeTests {
     static let now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -85,6 +86,121 @@ import Foundation
         try Data(paired.utf8).write(to: pairedRoot.appendingPathComponent("sessions/paired.jsonl"))
         s = await settled(CodexUsageCollector(rootDirectory: pairedRoot))
         check(s.lifetimeSessions?.first?.usage.total == 110 && s.warning == nil, "normal modern record and cumulative notification pairs remain silent and count once")
+
+        let oldDatabase = root.appendingPathComponent("v1.sqlite")
+        var db: OpaquePointer?
+        guard sqlite3_open(oldDatabase.path, &db) == SQLITE_OK else { fatalError("Creating v1 fixture") }
+        let schema = """
+            CREATE TABLE sessions(id TEXT PRIMARY KEY, modern INTEGER DEFAULT 0, mixed INTEGER DEFAULT 0,
+                first REAL, last REAL, input INTEGER DEFAULT 0, cached INTEGER DEFAULT 0, output INTEGER DEFAULT 0, reasoning INTEGER DEFAULT 0);
+            CREATE TABLE usage(id TEXT PRIMARY KEY, session TEXT, at REAL, input INTEGER, cached INTEGER NOT NULL, output INTEGER, reasoning INTEGER);
+            INSERT INTO sessions VALUES('old',1,0,1,1,90,20,10,0);
+            INSERT INTO usage VALUES('response:zero','old',1,50,0,5,0), ('response:positive','old',1,40,20,5,0);
+            PRAGMA user_version=1;
+            """
+        guard sqlite3_exec(db, schema, nil, nil, nil) == SQLITE_OK else { fatalError("Seeding v1 fixture") }
+        sqlite3_close(db)
+        let migrated = try CodexLifetimeStore(url: oldDatabase)
+        let beforeReplay = try migrated.finish()
+        check(beforeReplay.first?.usage.total == 100 && beforeReplay.first?.usage.cacheHitRate == nil,
+              "v1 migration preserves totals and marks an ambiguous cached zero as unknown")
+        let confirmed = CodexUsageEvent(id: "response:zero", sessionID: "old", recordedAt: Date(timeIntervalSince1970: 1),
+                                       usage: CodexTokenUsage(input: 50, cachedInput: 0, output: 5, reasoning: 0))
+        try migrated.begin()
+        try migrated.record(confirmed)
+        try migrated.record(confirmed)
+        let afterReplay = try migrated.finish()
+        check(afterReplay.first?.usage.total == 100 && afterReplay.first?.usage.cachedInput == 20,
+              "source replay confirms a genuine zero while retaining other cache counts and deduplication")
+
+        // One v1/v2 legacy delta was recorded as 15 cached when the starting cache count was absent.
+        // Exercise both persistent stores without logs, then verify their aggregates after replay.
+        for version in [1, 2] {
+            let history = root.appendingPathComponent("legacy-v" + String(version) + ".json")
+            let legacyID = "legacy:legacy-chat:1799999990.0:120:15:12:0"
+            let original = CodexUsageEvent(id: legacyID, sessionID: "legacy-chat", recordedAt: now.addingTimeInterval(-10),
+                                           usage: CodexTokenUsage(input: 20, cachedInput: 15, output: 2, reasoning: 0))
+            try JSONEncoder().encode(OldCache(version: version, events: [original])).write(to: history)
+            var handle: OpaquePointer?
+            let path = history.deletingPathExtension().appendingPathExtension("lifetime.sqlite").path
+            guard sqlite3_open(path, &handle) == SQLITE_OK else { fatalError("Opening legacy fixture") }
+            let legacySQL = """
+                INSERT INTO sessions VALUES('legacy-chat',0,0,1799999990,1799999990,20,15,2,0);
+                INSERT INTO usage VALUES('\(legacyID)','legacy-chat',1799999990,20,15,2,0);
+                """
+            let v2SQL = version == 2 ? "ALTER TABLE sessions ADD COLUMN missing_cache INTEGER NOT NULL DEFAULT 0; PRAGMA user_version=2;" : ""
+            guard sqlite3_exec(handle, schema + legacySQL + v2SQL, nil, nil, nil) == SQLITE_OK else { fatalError("Seeding legacy delta") }
+            sqlite3_close(handle)
+            let source = root.appendingPathComponent("legacy-source-" + String(version))
+            let migrated = await settled(CodexUsageCollector(rootDirectory: source, historyURL: history))
+            let migratedUsage = migrated.lifetimeSessions?.first { $0.id == "legacy-chat" }?.usage
+            check(migrated.events.first?.usage.total == 22 && migrated.events.first?.usage.cachedInput == nil &&
+                  migratedUsage?.total == 22 && migratedUsage?.cachedInput == nil, "v\(version) positive legacy delta is unknown in recent and lifetime history")
+            try FileManager.default.createDirectory(at: source.appendingPathComponent("sessions"), withIntermediateDirectories: true)
+            let baseline = row("event_msg", ["type": "token_count", "info": ["total_token_usage": ["input_tokens": 100, "output_tokens": 10, "cached_input_tokens": 8]]], age: 20)
+            let end = row("event_msg", ["type": "token_count", "info": ["total_token_usage": ["input_tokens": 120, "output_tokens": 12, "cached_input_tokens": 15]]], age: 10)
+            try Data((meta("legacy-chat") + baseline + end).utf8).write(to: source.appendingPathComponent("sessions/a.jsonl"))
+            let replayed = await settled(CodexUsageCollector(rootDirectory: source, historyURL: history))
+            let usage = replayed.lifetimeSessions?.first { $0.id == "legacy-chat" }?.usage
+            check(replayed.events.count == 1 && replayed.events.first?.usage.cachedInput == 7 && usage?.cachedInput == 7 && usage?.total == 22,
+                  "v\(version) replay restores verified cache without double counting old session aggregates")
+        }
+
+        // A v3 ledger can contain two keys for the same cumulative step, and can
+        // mark an output-only record unknown. Restore both stores with the logs absent.
+        let history = root.appendingPathComponent("v3.json")
+        let session = "legacy:chat"
+        let prefix = "legacy:" + session + ":1799999990.0:100:"
+        let unknownID = prefix + "0:10:0", knownID = prefix + "40:10:0"
+        let outputID = "legacy:" + session + ":1799999995.0:100:0:15:0"
+        func saved(_ id: String, _ input: Int, _ output: Int, _ cached: Int?, _ age: Double) -> [String: Any] {
+            var usage = ["input": input, "output": output, "reasoning": 0]
+            usage["cachedInput"] = cached
+            return ["id": id, "sessionID": session, "recordedAt": now.addingTimeInterval(-age).timeIntervalSinceReferenceDate, "usage": usage]
+        }
+        let rows = [saved(unknownID, 100, 10, nil, 10), saved(knownID, 100, 10, 40, 10), saved(outputID, 0, 5, nil, 5)]
+        try JSONSerialization.data(withJSONObject: ["version": 3, "events": rows]).write(to: history)
+        var handle: OpaquePointer?
+        guard sqlite3_open(history.deletingPathExtension().appendingPathExtension("lifetime.sqlite").path, &handle) == SQLITE_OK else { fatalError("Opening v3 fixture") }
+        let seed = """
+            ALTER TABLE sessions ADD COLUMN missing_cache INTEGER DEFAULT 0;
+            INSERT INTO sessions VALUES('\(session)',0,0,1799999990,1799999995,200,40,25,0,2);
+            INSERT INTO usage VALUES('\(unknownID)','\(session)',1799999990,100,-1,10,0),
+                ('\(knownID)','\(session)',1799999990,100,40,10,0), ('\(outputID)','\(session)',1799999995,0,-1,5,0);
+            INSERT INTO sessions VALUES('modern-output',1,0,1,1,100,40,15,0,1);
+            INSERT INTO usage VALUES('response:input','modern-output',1,100,40,10,0), ('response:out','modern-output',1,0,-1,5,0);
+            PRAGMA user_version=3;
+            """
+        guard sqlite3_exec(handle, schema + seed, nil, nil, nil) == SQLITE_OK else { fatalError("Seeding v3 fixture") }
+        sqlite3_close(handle)
+        let source = root.appendingPathComponent("alternate-copies")
+        let expected = CodexTokenUsage(input: 100, cachedInput: 40, output: 15, reasoning: 0)
+        for _ in 0..<2 {
+            let snapshot = await settled(CodexUsageCollector(rootDirectory: source, historyURL: history))
+            check(snapshot.events.count == 2 && CodexUsageWindow.minute.total(snapshot.events, now: now) == expected &&
+                  snapshot.lifetimeSessions?.first(where: { $0.id == session })?.usage == expected &&
+                  snapshot.lifetimeSessions?.first(where: { $0.id == "modern-output" })?.usage == expected,
+                  "v3 duplicate legacy keys and output-only missing counts reconcile without logs and survive restart")
+        }
+        try FileManager.default.createDirectory(at: source.appendingPathComponent("sessions"), withIntermediateDirectories: true)
+        let unknown = ["input_tokens": 100, "output_tokens": 10]
+        let known = ["input_tokens": 100, "output_tokens": 10, "cached_input_tokens": 40]
+        func cumulative(_ counters: [String: Int]) -> String {
+            row("event_msg", ["type": "token_count", "info": ["total_token_usage": counters, "last_token_usage": counters]], age: 10)
+        }
+        let outputStep = row("event_msg", ["type": "token_count", "info": ["total_token_usage": ["input_tokens": 100, "output_tokens": 15]]], age: 5)
+        try Data((meta(session) + cumulative(unknown) + outputStep).utf8).write(to: source.appendingPathComponent("sessions/a.jsonl"))
+        try Data((meta(session) + cumulative(known) + outputStep).utf8).write(to: source.appendingPathComponent("sessions/b.jsonl"))
+        let modernLog = meta("modern-output") + row("token_usage_record", ["thread_id": "modern-output", "response_id": "input", "usage": known], age: 10)
+            + row("token_usage_record", ["thread_id": "modern-output", "response_id": "out", "usage": ["input_tokens": 0, "output_tokens": 5]], age: 5)
+        try Data(modernLog.utf8).write(to: source.appendingPathComponent("sessions/c.jsonl"))
+        for destination in [nil, history] {
+            let snapshot = await settled(CodexUsageCollector(rootDirectory: source, historyURL: destination))
+            check(snapshot.events.count == 4 && snapshot.events.filter { $0.usage.input == 0 }.allSatisfy { $0.usage.cachedInput == 0 } &&
+                  CodexUsageWindow.minute.total(snapshot.events, now: now) == expected.adding(expected) &&
+                  [session, "modern-output"].allSatisfy { id in snapshot.lifetimeSessions?.first(where: { $0.id == id })?.usage == expected },
+                  "fresh and migrated replay deduplicates alternate cumulative copies and keeps output-only cache contributions zero")
+        }
 
         let store = try CodexLifetimeStore(url: nil)
         try store.begin()

@@ -37,6 +37,7 @@ struct ArticleTranslationCache {
     }
     static var local: ArticleTranslationCache {
         let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        return Self(directory: root.appendingPathComponent("Little Radio/Translations"))
+        let folder = Bundle.main.bundleIdentifier == "local.catecho.preview.configured" ? "Catecho Settings Trial" : "Little Radio"
+        return Self(directory: root.appendingPathComponent(folder).appendingPathComponent("Translations"))
     }
 }

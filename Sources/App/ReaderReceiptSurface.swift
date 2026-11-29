@@ -21,7 +21,7 @@ struct ReaderReceiptSurface: View {
     private var saved: Bool { saveFeedback == "Saved to Library." || saveFeedback == "Saved to Books." }
     var body: some View {
         VStack(spacing: 0) {
-            ReaderReceiptView(snapshot: snapshot, layout: layout, previous: previous, localize: localize,
+            ReaderReceiptView(snapshot: snapshot, layout: layout, tornTop: tornTop, previous: previous, localize: localize,
                               onSource: { onExpand(snapshot, $0) })
             HStack(spacing: 0) {
                 tool("Copy", icon: "doc.on.doc") { onCopy(snapshot) }

@@ -39,20 +39,24 @@ function translationRequest(tab, text, frameURL) {
   return request;
 }
 
-async function currentCapture(tab, selectionText, frameURL) {
+async function currentCapture(tab, info) {
   const current = tab || (await chrome.tabs.query({active: true, currentWindow: true}))[0];
   if (!current?.id || !/^https?:\/\//i.test(current.url || '')) throw new Error('Open a webpage first. Browser settings cannot be captured.');
-  if (selectionText?.trim()) return {schemaVersion: 1, kind: 'selection', title: current.title || 'Selected text', text: selectionText, sourceURL: frameURL || current.url};
+  if (info?.menuItemId === 'catecho-selection') {
+    if (!info.selectionText?.trim()) throw new Error('Select nonblank text to read.');
+    return {schemaVersion: 1, kind: 'selection', title: current.title || 'Selected text', text: info.selectionText, sourceURL: info.frameUrl || current.url};
+  }
   const results = await chrome.scripting.executeScript({target: {tabId: current.id}, func: captureCurrentPage});
   if (!results[0]?.result) throw new Error('This page cannot be read. Select and copy its text, then use Catecho’s Read clipboard action.');
   return results[0].result;
 }
 
-async function perform(tab, selection, frameURL, translating = false) {
+async function perform(tab, info) {
+  const translating = info?.menuItemId === 'catecho-translate-selection';
   try {
     const response = translating
-      ? await sendNative(translationRequest(tab, selection, frameURL))
-      : await sendCapture(await currentCapture(tab, selection, frameURL));
+      ? await sendNative(translationRequest(tab, info.selectionText, info.frameUrl))
+      : await sendCapture(await currentCapture(tab, info));
     await chrome.action.setBadgeText({text: ''});
     await chrome.action.setTitle({title: translating ? 'Sent to Catecho — open its translation panel' : 'Sent to Catecho — open its reader panel'});
     return response;
@@ -71,9 +75,7 @@ chrome.runtime.onInstalled.addListener(async () => {
   chrome.contextMenus.create({id: 'catecho-selection', title: 'Read selection with Catecho', contexts: ['selection'], documentUrlPatterns: ['http://*/*', 'https://*/*']});
 });
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  if (info.menuItemId === 'catecho-translate-selection') return perform(tab, info.selectionText, info.frameUrl, true);
-  if (!['catecho-page', 'catecho-selection'].includes(info.menuItemId)) return;
-  return perform(tab, info.menuItemId === 'catecho-selection' ? info.selectionText : undefined, info.frameUrl);
+  if (['catecho-page', 'catecho-selection', 'catecho-translate-selection'].includes(info.menuItemId)) return perform(tab, info);
 });
 chrome.commands.onCommand.addListener(command => {
   if (command === 'read-with-catecho') return perform();

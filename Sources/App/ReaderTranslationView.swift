@@ -11,6 +11,8 @@ struct ReaderTranslationView: View {
     @State private var copied: String?
     private let sage = Color(red: 0.86, green: 0.89, blue: 0.80)
     var onSource: ((Int) -> Void)? = nil
+    @Environment(\.readerText) var radioText
+    @Environment(\.readerRadioLayout) var inRadio
     var embedded = false
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -23,15 +25,20 @@ struct ReaderTranslationView: View {
             }.padding(.bottom, 14)
             }
             HStack {
-                Picker("Translate to", selection: Binding(get: { model.target }, set: { model.changeTarget($0) })) {
-                    Text("简体中文").tag("zh-Hans")
-                    Text("English").tag("en")
-                    Text("繁體中文").tag("zh-Hant")
+                if inRadio {
+                    ReaderChoice(title: radioText("Output language"), selection: Binding(get: { model.target }, set: model.changeTarget), options: [("en", "English"), ("zh-Hans", "简体中文"), ("zh-Hant", "繁體中文")])
+                        .disabled(model.hasPendingWork)
+                } else {
+                    Picker("Translate to", selection: Binding(get: { model.target }, set: { model.changeTarget($0) })) {
+                        Text("简体中文").tag("zh-Hans")
+                        Text("English").tag("en")
+                        Text("繁體中文").tag("zh-Hant")
+                    }
                 }
                 Button(model.error == nil ? "Translate" : "Retry", action: onTranslate)
                     .disabled(model.document == nil || model.hasPendingWork || model.pendingCount > 0)
             }.padding(10).background(sage, in: RoundedRectangle(cornerRadius: 6))
-            ScrollView {
+            ReaderPaneScroll {
                 VStack(alignment: .leading, spacing: 14) {
                     if let document = model.displayDocument {
                         Text(document.selection.title.isEmpty ? "Selected text" : document.selection.title)
@@ -105,7 +112,7 @@ struct ReaderTranslationView: View {
                 Button("Copy all") { copy(model.copyAll, label: "Translation and details copied") }.disabled(model.result == nil)
             }.padding(.top, 12)
             if let copied { Text(copied).font(.system(size: 11)).padding(.top, 6).accessibilityAddTraits(.updatesFrequently) }
-        }.padding(20).frame(width: embedded ? nil : 470, height: embedded ? nil : 650).frame(maxWidth: embedded ? .infinity : nil, maxHeight: embedded ? .infinity : nil).background(Color.radioCream).foregroundStyle(Color.radioInk)
+        }.padding(inRadio ? 2 : 20).frame(width: embedded ? nil : 470, height: embedded ? nil : 650).frame(maxWidth: embedded ? .infinity : nil, maxHeight: embedded ? .infinity : nil).background(inRadio ? Color.clear : Color.radioCream).foregroundStyle(Color.radioInk)
     }
     private func copy(_ text: String, label: String) {
         guard !text.isEmpty else { return }

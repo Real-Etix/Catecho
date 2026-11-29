@@ -17,6 +17,11 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
     let model: ReaderModel
     let presentation: ReaderPresentationModel
     let workspace: ReaderWorkspaceState
+    let sampleTextCapture: ((ReaderCapture.Kind) -> ReaderCapture)?
+    private let sampleMedia: (any ReaderMediaReading)?
+    weak var radioPanel: NSPanel?
+    private weak var hiddenCapturePanel: NSPanel?
+    private var revealCaptureResult = false
     var requestReveal: (@MainActor () -> Void)?
     var radioFrame: (@MainActor () -> CGRect?)?
     var localize: (String) -> String = { $0 } { didSet { workspace.localizationDidChange() } }
@@ -24,6 +29,7 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
     let library: ReaderLibraryModel
     let book: ReaderBookModel
     let books: ReaderBookLibraryModel
+    let liveInputPreview: Bool
     let integrationEnabled: Bool
     private let syntheticCaptureEnabled: Bool
     private var panel: NSPanel?
@@ -44,7 +50,8 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
     }
     init(provider: (any ReaderSummarizing)?,
          captureScreen: (@MainActor () async throws -> ReaderCapture?)? = nil,
-         integrationEnabled: Bool = true,
+         sampleTextCapture: ((ReaderCapture.Kind) -> ReaderCapture)? = nil, sampleMedia: (any ReaderMediaReading)? = nil,
+         integrationEnabled: Bool = true, liveInputPreview: Bool = false,
          libraryStore: (any ReaderLibraryStoring)? = nil,
          bookExtractor: (any ReaderBookExtracting)? = nil,
          bookProvider: (any ReaderBookGenerating)? = nil,
@@ -52,7 +59,10 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
          questionProvider: (any ReaderBookQuestionGenerating)? = nil,
          translationProvider: (any ReaderTranslating)? = nil,
          translationPreferences: (any ReaderTranslationPreferences)? = nil,
-         translationInbox: ReaderInbox? = nil) {
+         translationInbox: ReaderInbox? = nil, registerGlobalShortcut: Bool = true) {
+        self.sampleTextCapture = sampleTextCapture
+        self.sampleMedia = sampleMedia
+        self.liveInputPreview = liveInputPreview
         self.integrationEnabled = integrationEnabled
         self.syntheticCaptureEnabled = captureScreen != nil
         self.captureScreen = captureScreen ?? { try await ReaderNativeCapture.screenRegion() }
@@ -68,7 +78,7 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
             let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/CatechoReader/Books", isDirectory: true)
             books = ReaderBookLibraryModel(store: ReaderBookStore(root: root))
         } else { books = ReaderBookLibraryModel(store: ReaderMemoryBookStore()) }
-        let candidates = integrationEnabled ? [FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/codex").path, "/opt/homebrew/bin/codex", "/usr/local/bin/codex", "/Applications/Codex.app/Contents/Resources/codex"] : []
+        let candidates = integrationEnabled || liveInputPreview ? [FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/codex").path, "/opt/homebrew/bin/codex", "/usr/local/bin/codex", "/Applications/Codex.app/Contents/Resources/codex"] : []
         if let provider { model = ReaderModel(provider: provider) }
         else if let path = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) {
             model = ReaderModel(provider: ReaderCodex(executableURL: URL(fileURLWithPath: path), timeout: 90))
@@ -101,7 +111,14 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
         }
         translation.stateDidChange = { [weak self] in self?.scheduleTranslationPump() }
         captureWork.pendingWorkDidChange = { [weak self] in
-            self?.publishCaptureState(); self?.scheduleTranslationPump()
+            guard let self else { return }
+            if !self.captureWork.hasPendingWork {
+                if !self.captureWork.isShuttingDown { self.hiddenCapturePanel?.orderFrontRegardless() }
+                self.hiddenCapturePanel = nil
+                if self.revealCaptureResult && !self.captureWork.isShuttingDown { self.revealReading() }
+                self.revealCaptureResult = false
+            }
+            self.publishCaptureState(); self.scheduleTranslationPump()
         }
         for publisher in [model.objectWillChange, book.objectWillChange, library.objectWillChange, books.objectWillChange] {
             publisher.sink { [weak self] _ in self?.scheduleTranslationPump() }.store(in: &admissionObservers)
@@ -111,14 +128,19 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
         activationObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] notification in
             MainActor.assumeIsolated { self?.remember(notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication) }
         }
-        registerShortcut()
+        if registerGlobalShortcut { registerShortcut() }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in Task { @MainActor in self?.pollInbox() } }
     }
     private func remember(_ app: NSRunningApplication?) {
         guard let app, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
         lastExternalPID = app.processIdentifier
     }
-    func show() { showExpanded(destination: .summary) }
+    func show() {
+        if let requestReveal, presentation.receipt == nil, workspace.operationDestination == nil {
+            closeWorkspace()
+            requestReveal()
+        } else { showExpanded(destination: .summary) }
+    }
     func showExpanded(destination: ReaderPresentationModel.Destination) {
         guard !captureWork.isShuttingDown else { return }
         if destination == .library { workspace.showLibrary() } else { workspace.navigate(destination) }; revealExpanded()
@@ -131,7 +153,14 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
         guard !captureWork.isShuttingDown else { return }
         presentation.expandReceipt(snapshot)
         if let sourceID { presentation.focusSource(sourceID) }
-        revealExpanded()
+        revealReceiptDetail()
+    }
+    private func revealReceiptDetail() {
+        if let requestReveal {
+            presentation.showsWorkspaceInRadio = false
+            hide()
+            requestReveal()
+        } else { revealExpanded() }
     }
     func detachReceipt(_ snapshot: ReaderReceiptSnapshot, layout: ReaderReceiptLayout, screenFrame: CGRect? = nil) {
         guard !captureWork.isShuttingDown else { return }
@@ -157,35 +186,50 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
     }
     @discardableResult func openSavedReading(_ item: ReaderLibraryItem) -> Bool {
         guard canStartBookWork, !library.isBusy, library.open(item, reader: model) else { return false }
-        presentation.presentRestoredReading(item); return true
+        presentation.presentRestoredReading(item)
+        if requestReveal != nil { revealReceiptDetail() }
+        return true
+    }
+    func closeWorkspace() {
+        presentation.showsWorkspaceInRadio = false
+        workspace.navigate(workspace.operationDestination ?? (presentation.destination == .library ? .summary : presentation.destination))
+        hide()
+    }
+    func workspaceView(inRadio: Bool) -> ReaderWorkspaceView {
+        ReaderWorkspaceView(reader: model, library: library, book: book, books: books, translation: translation, presentation: presentation, state: workspace,
+            localize: { [weak self] in self?.localize($0) ?? $0 },
+            onBook: { [weak self] in self?.readBook() },
+            onSelection: { [weak self] in self?.readSelection() }, onClipboard: { [weak self] in self?.readClipboard() },
+            onScreen: { [weak self] in self?.readScreen() },
+            onVideo: { [weak self] in self?.readVideo() }, onMediaFile: { [weak self] in self?.readMediaFile() }, onNext: { [weak self] in self?.next() },
+            onCancel: { [weak self] in self?.cancel() }, onClose: { [weak self] in self?.closeWorkspace() },
+            onRetry: { [weak self] in self?.retryReading() },
+            onSummarizeSelection: { [weak self] in self?.summarizeBookSelection() },
+            onSummarizeBook: { [weak self] in self?.summarizeWholeBook() },
+            onAskSelection: { [weak self] in self?.askBookSelection() },
+            onAskBook: { [weak self] in self?.askWholeBook() },
+            onOpenBook: { [weak self] item in self?.openSavedBook(item) ?? false },
+            onOpenReading: { [weak self] item in self?.openSavedReading(item) ?? false },
+            onTranslate: { [weak self] in self?.retryTranslation() }, onTranslateClipboard: { [weak self] in self?.translateClipboard() },
+            onCancelTranslation: { [weak self] in self?.cancelTranslation() }, onClearWaiting: { [weak self] in self?.clearWaitingTranslations() },
+            onCopyReceipt: { [weak self] in guard let self else { return }; self.copyReceipt(self.presentation.expandedReceipt) },
+            onSaveReceipt: { [weak self] in guard let self else { return }; self.saveReceipt(self.presentation.expandedReceipt) },
+            onSaveSnapshot: { [weak self] in self?.saveReceipt($0) }, inRadio: inRadio)
     }
     private func revealExpanded() {
         ReaderMediaInput.ensureEditingMenu()
+        if let requestReveal {
+            presentation.showsWorkspaceInRadio = true
+            requestReveal()
+            return
+        }
         if panel == nil {
             let visible = currentVisibleFrame
             let frame = ReaderWorkspaceState.windowFrame(visibleFrame: visible, radioFrame: radioFrame?())
             let panel = ReaderPanel(contentRect: frame, styleMask: [.titled, .closable, .resizable, .utilityWindow], backing: .buffered, defer: false)
             panel.title = "Catecho Reader"; panel.level = .floating
             panel.isReleasedWhenClosed = false; panel.hidesOnDeactivate = false
-            panel.contentView = NSHostingView(rootView: ReaderWorkspaceView(reader: model, library: library, book: book, books: books, translation: translation, presentation: presentation, state: workspace,
-                localize: { [weak self] in self?.localize($0) ?? $0 },
-                onBook: { [weak self] in self?.readBook() },
-                onSelection: { [weak self] in self?.readSelection() }, onClipboard: { [weak self] in self?.readClipboard() },
-                onScreen: { [weak self] in self?.readScreen() },
-                onVideo: { [weak self] in self?.readVideo() }, onMediaFile: { [weak self] in self?.readMediaFile() }, onNext: { [weak self] in self?.next() },
-                onCancel: { [weak self] in self?.cancel() }, onClose: { [weak self] in self?.hide() },
-                onRetry: { [weak self] in self?.retryReading() },
-                onSummarizeSelection: { [weak self] in self?.summarizeBookSelection() },
-                onSummarizeBook: { [weak self] in self?.summarizeWholeBook() },
-                onAskSelection: { [weak self] in self?.askBookSelection() },
-                onAskBook: { [weak self] in self?.askWholeBook() },
-                onOpenBook: { [weak self] item in self?.openSavedBook(item) ?? false },
-                onOpenReading: { [weak self] item in self?.openSavedReading(item) ?? false },
-                onTranslate: { [weak self] in self?.retryTranslation() }, onTranslateClipboard: { [weak self] in self?.translateClipboard() },
-                onCancelTranslation: { [weak self] in self?.cancelTranslation() }, onClearWaiting: { [weak self] in self?.clearWaitingTranslations() },
-                onCopyReceipt: { [weak self] in guard let self else { return }; self.copyReceipt(self.presentation.expandedReceipt) },
-                onSaveReceipt: { [weak self] in guard let self else { return }; self.saveReceipt(self.presentation.expandedReceipt) },
-                onSaveSnapshot: { [weak self] in self?.saveReceipt($0) }))
+            panel.contentView = NSHostingView(rootView: workspaceView(inRadio: false))
             self.panel = panel
             // Clamp the titled window as well as its content to the available desktop.
             var windowFrame = panel.frame
@@ -248,7 +292,9 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
     @discardableResult func openSavedBook(_ item: ReaderBookLibraryItem) -> Bool {
         guard canStartBookWork, !books.isBusy else { return false }
         guard books.open(item, book: book) else { return false }
-        presentation.presentRestoredBook(item); return true
+        presentation.presentRestoredBook(item)
+        if requestReveal != nil { revealReceiptDetail() }
+        return true
     }
     var isKey: Bool { panel?.isKeyWindow == true }
     private func revealReading() {
@@ -257,23 +303,44 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
     }
     private func prepareCapture() { cancel(); library.dismiss(); model.notice = nil }
     func readSelection() {
-        guard !translationOwnsWork, integrationEnabled, !isBookBusy, !captureWork.isShuttingDown else { return }
+        guard !translationOwnsWork, integrationEnabled || sampleTextCapture != nil, !isBookBusy, !captureWork.isShuttingDown else { return }
         prepareCapture()
+        if !integrationEnabled, let sampleTextCapture {
+            model.accept(sampleTextCapture(.selection))
+            revealReading()
+            return
+        }
         remember(NSWorkspace.shared.frontmostApplication)
         do { let capture = try ReaderNativeCapture.selection(pid: lastExternalPID); model.accept(capture) }
         catch { model.showError(error.localizedDescription) }
         revealReading()
     }
-    func readClipboard() {
-        guard !translationOwnsWork, integrationEnabled, !isBookBusy, !captureWork.isShuttingDown else { return }
+    func readClipboard(from pasteboard: NSPasteboard? = nil) {
+        guard !translationOwnsWork, integrationEnabled || liveInputPreview || sampleTextCapture != nil, !isBookBusy, !captureWork.isShuttingDown else { return }
         prepareCapture()
-        do { model.accept(try ReaderNativeCapture.clipboard()) }
+        if !integrationEnabled, let sampleTextCapture {
+            model.accept(sampleTextCapture(.clipboard))
+            revealReading()
+            return
+        }
+        do {
+            let capture = try ReaderNativeCapture.clipboard(from: pasteboard ?? .general)
+            if let url = try? ReaderMediaRequest.canonicalURL(capture.text.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                readVideoLink(url)
+                return
+            }
+            model.accept(capture)
+        }
         catch { model.showError(error.localizedDescription) }
         revealReading()
     }
     func readVideo() {
-        guard !translationOwnsWork, integrationEnabled, !isBookBusy, !captureWork.isShuttingDown, !model.isBusy, let value = ReaderMediaInput.videoLink() else { return }
-        startMedia(ReaderMediaRequest(schemaVersion: 1, kind: "url", value: value))
+        guard integrationEnabled || liveInputPreview, let value = ReaderMediaInput.videoLink() else { return }
+        readVideoLink(value)
+    }
+    func readVideoLink(_ value: String) {
+        guard !translationOwnsWork, integrationEnabled || liveInputPreview || sampleMedia != nil, !isBookBusy, !captureWork.isShuttingDown, !model.isBusy else { return }
+        startMedia(ReaderMediaRequest(schemaVersion: 1, kind: "url", value: value.trimmingCharacters(in: .whitespacesAndNewlines)))
     }
     func readMediaFile() {
         guard !translationOwnsWork, integrationEnabled, !isBookBusy, !captureWork.isShuttingDown, !model.isBusy, let url = ReaderMediaInput.localFile() else { return }
@@ -283,13 +350,17 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
         prepareCapture()
         do {
             let request = try request.validated()
-            model.readMedia(request, using: try ReaderMediaInput.reader())
+            model.readMedia(request, using: try sampleMedia ?? ReaderMediaInput.reader())
         } catch { model.showError(error.localizedDescription) }
         revealReading()
     }
     func readScreen() {
         guard !translationOwnsWork, (integrationEnabled || syntheticCaptureEnabled), !isBookBusy, !captureWork.isShuttingDown else { return }
-        prepareCapture(); panel?.orderOut(nil)
+        prepareCapture()
+        if let presentingPanel = radioPanel ?? panel, presentingPanel.isVisible {
+            hiddenCapturePanel = presentingPanel
+            presentingPanel.orderOut(nil)
+        }
         capturing = true
         let id = captureID
         let captureScreen = captureScreen
@@ -298,15 +369,15 @@ private struct ReaderUnavailableProvider: ReaderSummarizing {
                 let capture = try await captureScreen()
                 guard let self, self.captureID == id, !Task.isCancelled else { return }
                 self.capturing = false
-                if let capture { self.model.accept(capture); self.revealReading() }
+                if let capture { self.model.accept(capture); self.revealCaptureResult = true }
             } catch {
                 guard let self, self.captureID == id, !Task.isCancelled else { return }
                 self.capturing = false
-                self.model.showError(error.localizedDescription); self.revealReading()
+                self.model.showError(error.localizedDescription); self.revealCaptureResult = true
             }
         }
     }
-    func cancel() { captureID = UUID(); captureWork.cancel(); capturing = false; model.cancel() }
+    func cancel() { revealCaptureResult = false; captureID = UUID(); captureWork.cancel(); capturing = false; model.cancel() }
     private func pollInbox() {
         pollTranslationRequests()
         guard let inbox, !isBookBusy, !captureWork.isShuttingDown else { return }

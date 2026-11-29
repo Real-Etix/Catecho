@@ -32,6 +32,14 @@ import SwiftUI
         try Data(log.utf8).write(to: root.appendingPathComponent("sessions/saved.jsonl"))
         monitor.refresh()
         await wait { monitor.snapshot?.lifetimeSessions?.contains(where: { $0.id == "saved-chat" }) == true }
+        monitor.selectSession("saved-chat")
+        for scope in [CodexUsageWindow.lifetime, .minute] {
+            monitor.window = scope
+            let usage = monitor.usage(now: Date())
+            precondition(usage.total == 110 && usage.cachedInput == nil && usage.uncachedInput == nil && usage.cacheHitRate == nil,
+                         "A missing response cache counter must leave all three Information metrics unavailable")
+        }
+        print("PASS reader Information preserves recorded input and output while missing cache counts remain unavailable")
         try FileManager.default.removeItem(at: root)
         monitor.selectSession("not-recorded")
         monitor.window = .lifetime
@@ -59,7 +67,14 @@ import SwiftUI
         sample.selectSession("preview-old")
         let oldTotal = sample.usage(now: Date()).total
         precondition(oldTotal > 0 && sample.scopedEvents.isEmpty)
+        let oldUsage = sample.usage(now: Date())
+        precondition(oldUsage.cachedInput == 2_000_000 && oldUsage.uncachedInput == 2_000_000 && oldUsage.cacheHitRate == 0.5)
         precondition(sample.usage(now: Date().addingTimeInterval(200_000)).total == oldTotal)
+        sample.window = .minute
+        precondition(sample.usage(now: Date()).cachedInput == 0 && sample.usage(now: Date()).cacheHitRate == nil)
+        sample.window = .lifetime
+        precondition(sample.usage(now: Date()) == oldUsage)
+        print("PASS cache breakdown follows the selected chat and lifetime/recent window without losing idle totals")
         sample.selectSession("not-recorded")
         precondition(sample.usage(now: Date()).total == 0)
         sample.window = .hour
@@ -70,6 +85,11 @@ import SwiftUI
         precondition(sample.scopedEvents.isEmpty && sample.selectedSessionID == "expired-chat")
         sample.selectSession(nil)
         precondition(sample.scopedEvents == sample.snapshot?.events)
+        sample.window = .lifetime
+        let allUsage = sample.usage(now: Date())
+        precondition(allUsage.cachedInput == choices.reduce(0) { $0 + $1.usage.cachedInput! })
+        precondition(allUsage.uncachedInput == choices.reduce(0) { $0 + $1.usage.uncachedInput! })
+        precondition(allUsage.cacheHitRate == Double(allUsage.cachedInput!) / Double(allUsage.input))
         print("PASS chat scope persists, filters independently, and never falls back when selected activity expires")
         radio.configuration.enabledChannels = ["ai"]
         let checked = monitor.snapshot?.checkedAt

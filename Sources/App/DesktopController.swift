@@ -42,10 +42,20 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         placementDefaults = receiptPreview.preferences
         super.init()
     }
+    private static var settingsTrialDirectory: URL? {
+        guard Bundle.main.bundleIdentifier == "local.catecho.preview.configured" else { return nil }
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+            .appendingPathComponent("Catecho Settings Trial", isDirectory: true)
+    }
+
     override init() {
         receiptPreview = nil
         // Native interaction testing must never change the installed radio's data.
-        if CommandLine.arguments.contains("--codex-preview") || CommandLine.arguments.contains("--codex-live-preview") {
+        if let directory = Self.settingsTrialDirectory {
+            placementDefaults = .standard
+            let monitor = CodexMonitorModel(preferences: .standard, historyDirectory: directory.appendingPathComponent("Usage"))
+            model = RadioModel(preferences: .standard, cacheDirectory: directory.appendingPathComponent("Cache"), codexMonitor: monitor)
+        } else if CommandLine.arguments.contains("--codex-preview") || CommandLine.arguments.contains("--codex-live-preview") {
             let preferences = UserDefaults(suiteName: "Catecho.CodexPreview")!
             placementDefaults = preferences
             let cache = FileManager.default.temporaryDirectory.appendingPathComponent("CatechoCodexPreview")
@@ -68,7 +78,7 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(receiptPreview == nil ? .accessory : .regular)
         panel = RadioPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.title = receiptPreview == nil ? "Catecho" : "Catecho Receipt · Synthetic Preview"
+        panel.title = receiptPreview?.controller.liveInputPreview == true ? "Catecho · Live Input Preview" : (receiptPreview == nil ? "Catecho" : "Catecho Receipt · Synthetic Preview")
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = false
@@ -102,13 +112,25 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.reader?.localize = self.model.language.readerText
         }
         model.onSurfaceChange = { [weak self] in self?.position() }
-        if receiptPreview == nil && !smokeTesting && !CommandLine.arguments.contains(where: { $0.hasSuffix("-preview") }) {
+        if receiptPreview == nil && Self.settingsTrialDirectory == nil && !smokeTesting && !CommandLine.arguments.contains(where: { $0.hasSuffix("-preview") }) {
             let notifications = ResetNotifications()
             resetNotifications = notifications
             notifications.status = { [weak self] in self?.model.resetNotificationStatus = $0 }
+            model.onRevealResetStation = { [weak self] in
+                guard let self else { return }
+                self.readerRadio?.setMode(.feed)
+                self.model.choose(.resets)
+                self.reveal()
+            }
             notifications.openStation = { [weak self] in
                 guard let self else { return }
-                self.model.choose(.resets); self.reveal()
+                if self.model.settingsOpen {
+                    self.panel.makeKeyAndOrderFront(nil)
+                    NSApp.activate(ignoringOtherApps: true)
+                    self.model.resetStationRequest += 1
+                } else {
+                    self.model.onRevealResetStation?()
+                }
             }
             model.onResetAlertsChange = { [weak notifications] in notifications?.configure($0) }
             model.onResetAnnouncement = { [weak self] item in
@@ -125,14 +147,26 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.position()
             }
         if receiptPreview != nil || (!smokeTesting && !CommandLine.arguments.contains(where: { $0.hasSuffix("-preview") })) {
-            let controller = receiptPreview?.controller ?? ReaderController()
+            let controller: ReaderController
+            if let receiptPreview { controller = receiptPreview.controller }
+            else if let directory = Self.settingsTrialDirectory {
+                controller = ReaderController(provider: nil,
+                    libraryStore: ReaderLibraryStore(root: directory.appendingPathComponent("Library")),
+                    bookStore: ReaderBookStore(root: directory.appendingPathComponent("Books")),
+                    translationInbox: ReaderInbox(directory: directory.appendingPathComponent("inbox")),
+                    registerGlobalShortcut: false)
+            } else { controller = ReaderController() }
             reader = controller
             readerRadio = ReaderRadioActions(controller: controller)
             controller.localize = model.language.readerText
-            controller.requestReveal = { [weak self] in self?.reveal() }
+            controller.requestReveal = { [weak self, weak controller] in
+                if controller?.presentation.expandedReceipt != nil || controller?.presentation.showsWorkspaceInRadio == true { self?.model.settingsOpen = false }
+                self?.reveal()
+            }
+            controller.radioPanel = panel
             controller.radioFrame = { [weak self] in self?.panel?.frame }
             readerObservation = controller.presentation.objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.position() }
-            if receiptPreview == nil {
+            if receiptPreview == nil && Self.settingsTrialDirectory == nil {
                 let service = ReaderTranslationService { [weak self] selection in
                     guard let reader = self?.reader else { throw ReaderError("Catecho is not ready. Try again shortly.") }
                     try reader.submitTranslation(selection)
@@ -165,6 +199,11 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if self?.reader?.isKey == true { self?.reader?.hide(); return nil }
                 if self?.model.codex.isChatPickerPresented == true { return event }
                 if self?.model.setupOpen == true { return event }
+                if let self, self.panel.isKeyWindow, !self.model.settingsOpen,
+                   let reader = self.reader, reader.presentation.mode == .reader, (reader.presentation.expandedReceipt != nil || reader.presentation.showsWorkspaceInRadio) {
+                    reader.closeWorkspace()
+                    return nil
+                }
                 if self?.model.botExpanded == true && self?.model.isExpanded == false { self?.setBotExpanded(false) }
                 else if self?.model.settingsOpen == true { self?.model.settingsOpen = false }
                 else { self?.tuck() }
@@ -271,7 +310,11 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let hasPaper = reader?.presentation.mode == .reader && reader?.presentation.receipt != nil && !model.setupOpen
         let layout = ReaderReceiptLayout(anchor: antenna, visibleFrame: visible, left: left, hasReceipt: hasPaper)
         readerRadio?.layout = layout
-        let frame = model.isExpanded ? layout.presentationFrame : tucked
+        var frame = model.isExpanded ? layout.presentationFrame : tucked
+        if model.isExpanded, reader?.presentation.mode == .feed, reader?.presentation.receipt != nil, !model.setupOpen {
+            let printed = ReaderReceiptLayout(anchor: antenna, visibleFrame: visible, left: left, hasReceipt: true)
+            frame.origin.y = printed.presentationFrame.maxY - frame.height
+        }
         panel.setFrame(frame, display: true)
         presentationAnchor = antenna; presentationFrame = frame
     }
@@ -299,7 +342,7 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         position()
     }
     func reveal() {
-        guard panel != nil else { return }
+        guard panel != nil, reader?.hasPendingCaptureWork != true else { return }
         if model.isExpanded && model.setupOpen {
             panel.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -325,7 +368,7 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !smokeTesting && receiptPreview == nil { model.refreshIfNeeded() }
     }
     func tuck() {
-        guard panel != nil else { return }
+        guard panel != nil, reader?.hasPendingCaptureWork != true else { return }
         radioDragging = false
         resetBot()
         model.settingsOpen = false
@@ -345,7 +388,7 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.botOriginCorrection = 0; model.botVerticalCorrection = 0
     }
     private func setBotExpanded(_ expanded: Bool, animated: Bool = true) {
-        guard !model.isExpanded, showsCodexPreview else { return }
+        guard !model.isExpanded, showsCodexPreview, reader?.hasPendingCaptureWork != true else { return }
         botRetraction?.cancel(); botRetraction = nil
         botShrinkPending = false
         if expanded {
@@ -462,7 +505,8 @@ final class DesktopController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         position()
         setBotExpanded(true, animated: false)
         smokeCheck(model.botVerticalCorrection == BotGeometry.compactHeight - BotGeometry.height)
-        panel.setFrameOrigin(CGPoint(x: visible.midX - BotGeometry.fullWidth / 2, y: visible.midY - BotGeometry.height / 2))
+        panel.setFrameOrigin(CGPoint(x: (visible.midX - BotGeometry.fullWidth / 2).rounded(),
+                                     y: (visible.midY - BotGeometry.height / 2).rounded()))
         windowDragFinished()
         let moved = panel.frame
         let correction = CGSize(width: model.botOriginCorrection, height: model.botVerticalCorrection)

@@ -33,7 +33,9 @@ import SwiftUI
     @Published private(set) var selectedSource: Source = .selection
     @Published var faceState = ReaderRadioFaceState()
     private var sourceStaged = false
-    var sourceIndex: Int { Source.allCases.firstIndex(of: displayedSource) ?? 0 }
+    @Published var videoLink = ""
+    var sources: [Source] { controller.liveInputPreview ? [.clipboard, .video] : Source.allCases }
+    var sourceIndex: Int { sources.firstIndex(of: displayedSource) ?? 0 }
     var sourceLabel: String { displayedSource.label }
     var sourceCaption: String { displayedSource.caption }
     // The action adapter survives radio host replacement. It is the authority
@@ -48,7 +50,7 @@ import SwiftUI
     private var inputDestination: ReaderPresentationModel.Destination {
         sourceStaged ? selectedDestination : operationDestination
     }
-    private var displayedSource: Source {
+    var displayedSource: Source {
         switch inputDestination {
         case .book: .book
         case .translation: .translation
@@ -63,13 +65,13 @@ import SwiftUI
         selectedSource = source
     }
     func stepSource(_ step: Int) {
-        let sources = Source.allCases
         stageSource(sources[((sourceIndex + step) % sources.count + sources.count) % sources.count])
     }
     @Published var layout: ReaderReceiptLayout
     init(controller: ReaderController, layout: ReaderReceiptLayout? = nil,
          openControls: ((ReaderPresentationModel.Destination) -> Void)? = nil) {
         self.controller = controller
+        if controller.liveInputPreview { selectedSource = .clipboard }
         self.openControls = openControls ?? { controller.showExpanded(destination: $0) }
         self.layout = layout ?? ReaderReceiptLayout(anchor: .zero, visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 900), left: false, hasReceipt: false)
     }
@@ -77,7 +79,13 @@ import SwiftUI
         guard faceState.frontReady else { return }
         controller.detachReceipt(snapshot, layout: layout, screenFrame: screenFrame)
     }
-    func setMode(_ mode: ReaderPresentationModel.Mode) { presentation.setMode(mode) }
+    var libraryOpen: Bool {
+        presentation.showsWorkspaceInRadio && presentation.destination == .library && presentation.expandedReceipt == nil
+    }
+    func setMode(_ mode: ReaderPresentationModel.Mode) {
+        if mode == .reader && libraryOpen { controller.closeWorkspace() }
+        presentation.setMode(mode)
+    }
     func stageLanguage(_ value: String) {
         switch inputDestination {
         case .translation: controller.translation.changeTarget(value)
@@ -164,6 +172,48 @@ extension ReaderRadioActions {
         case .library: return "Readings and books saved on this Mac"
         case .summary: return controller.model.document.map { $0.capture.kind == .transcript ? "Transcript only · visual frames excluded" : $0.capture.kind.rawValue.capitalized } ?? "Chrome pages use Read with Catecho"
         }
+    }
+    var isChoosingInput: Bool {
+        !busy && !retiring && (sourceStaged || (presentation.receipt == nil && error == nil && controller.model.document == nil && controller.book.document == nil && controller.translation.document == nil))
+    }
+    var inputHint: String {
+        switch displayedSource {
+        case .selection: "Select a passage in another app, then read it here."
+        case .clipboard: "Copy a passage, then read it here."
+        case .screen: "Choose an area of the screen to read."
+        case .video: "Use a video link to read its transcript."
+        case .media: "Choose a local audio or video file."
+        case .book: "Open a PDF or EPUB and choose what to read."
+        case .translation: "Copy a passage and choose its translation language."
+        }
+    }
+    private var canOpenCurrentResult: Bool {
+        !sourceStaged && !busy && !retiring && error == nil && controller.model.pendingCount == 0 && presentation.receipt != nil && !presentation.isShowingPreviousReceipt
+    }
+    var homeActionLabel: String {
+        if !busy && !retiring && displayedSource == .video { return "Read transcript" }
+        if !busy && !retiring && displayedSource == .clipboard && controller.sampleTextCapture == nil { return "Read clipboard" }
+        if canOpenCurrentResult { return "Open result" }
+        guard isChoosingInput else { return primaryLabel }
+        switch displayedSource {
+        case .selection: return "Read selected text"
+        case .clipboard: return "Read clipboard"
+        case .screen: return "Select screen area"
+        case .video: return "Enter video link"
+        case .media: return "Choose media file"
+        case .book: return "Open book"
+        case .translation: return "Translate clipboard"
+        }
+    }
+    func performHomeAction() {
+        if !busy && !retiring && displayedSource == .video {
+            sourceStaged = false
+            controller.readVideoLink(videoLink)
+        } else if !busy && !retiring && displayedSource == .clipboard && controller.sampleTextCapture == nil {
+            chooseSource(.clipboard)
+        } else if canOpenCurrentResult { controller.expandReceipt() }
+        else if isChoosingInput { chooseSource(displayedSource) }
+        else { performPrimary() }
     }
     var allowsSourceLanguage: Bool { inputDestination != .translation }
     var outputLanguage: String {

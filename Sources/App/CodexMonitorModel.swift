@@ -144,7 +144,7 @@ import CryptoKit
             events.append(CodexUsageEvent(id: "preview-\(i)", sessionID: i % 3 == 0 ? "preview-ai" : "preview-radio", recordedAt: now.addingTimeInterval(-age), usage: usage))
         }
         var totals = CodexSessionSummary.summaries(events, now: now).map { s in
-            CodexSessionSummary(id: s.id, lastRecordedAt: s.lastRecordedAt, usage: CodexTokenUsage(input: s.usage.input + 24_000_000, cachedInput: s.usage.cachedInput + 12_000_000, output: s.usage.output + 900_000, reasoning: s.usage.reasoning + 200_000))
+            CodexSessionSummary(id: s.id, lastRecordedAt: s.lastRecordedAt, usage: CodexTokenUsage(input: s.usage.input + 24_000_000, cachedInput: s.usage.cachedInput.map { $0 + 12_000_000 }, output: s.usage.output + 900_000, reasoning: s.usage.reasoning + 200_000))
         }
         totals.append(CodexSessionSummary(id: "preview-old", lastRecordedAt: now.addingTimeInterval(-300_000), usage: CodexTokenUsage(input: 4_000_000, cachedInput: 2_000_000, output: 100_000, reasoning: 20_000)))
         return CodexUsageSnapshot(events: events, checkedAt: now, lastRecordedAt: now, isIndexing: false, filesScanned: 4, filesTotal: 4, issue: nil, warning: nil, bytesRead: 0, lifetimeSessions: totals)

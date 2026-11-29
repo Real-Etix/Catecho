@@ -57,6 +57,30 @@ struct ReaderInboxTests {
         expect(try inbox.dequeue() == nil)
         print("PASS reader inbox interleaves typed lanes and consumes each exactly once")
 
+        // A directory may match either lane's filename pattern. Its children
+        // must survive a read, and it must not block the next real request.
+        for translation in [false, true] {
+            let name = translation ? "translation-unrelated.json" : "unrelated.json"
+            let folder = directory.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            let child = folder.appendingPathComponent("keep.txt")
+            try data.write(to: child)
+            if translation {
+                try request.write(to: translationURL)
+                expect(try inbox.pendingTranslationCount() == 1)
+                expect(try inbox.dequeueTranslation()?.text == "Selected words")
+                expect(try inbox.dequeueTranslation() == nil)
+            } else {
+                try data.write(to: first)
+                expect(try inbox.pendingCount() == 1)
+                expect(try inbox.dequeue()?.text == capture.text)
+                expect(try inbox.dequeue() == nil)
+            }
+            expect(try Data(contentsOf: child) == data)
+            try FileManager.default.removeItem(at: folder)
+        }
+        print("PASS reader inbox preserves JSON-named directories and consumes adjacent requests in both lanes")
+
         // Neither an incorrectly named request nor legacy-shaped extra fields can
         // cross a lane. Each malformed file is removed after its one attempt.
         func rejects(_ bytes: Data, at url: URL, translation: Bool) throws {

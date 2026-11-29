@@ -5,6 +5,7 @@ import SwiftUI
 struct ReaderReceiptView: View {
     let snapshot: ReaderReceiptSnapshot
     let layout: ReaderReceiptLayout
+    var tornTop = false
     var previous = false
     var localize: (String) -> String = { $0 }
     var onSource: (Int) -> Void = { _ in }
@@ -26,14 +27,18 @@ struct ReaderReceiptView: View {
         // Reserve the facts first, including a second scope line for long ranges.
         let metadata = 28 + (compact ? 0 : 12) + (status == nil ? 0 : 14) + (missing == nil ? 0 : 14)
         let fixed = metadata + (short ? 0 : 52) + (compact ? 16 : 70)
-        return min(ReaderReceiptLayout.previewLineLimit, max(0, Int((layout.paperHeight - CGFloat(fixed)) / 18)))
+        return min(ReaderReceiptLayout.previewLineLimit, max(0, Int((layout.paperHeight - CGFloat(fixed) - (short ? 14 : 0)) / 18)))
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                if !short { Text("CATECHO").font(.system(size: 13, weight: .semibold, design: .monospaced)).tracking(2) }
+                Spacer()
+                Label(localize(tornTop ? "Drag to move" : "Pull down to tear"), systemImage: tornTop ? "hand.draw" : "arrow.down")
+                    .font(.system(size: 9, weight: .medium))
+            }.padding(.trailing, tornTop ? 12 : 0)
             if !short {
-                Text("CATECHO").font(.system(size: 17, weight: .semibold, design: .monospaced)).tracking(3)
-                    .frame(maxWidth: .infinity).padding(.bottom, 10)
-                rule.padding(.bottom, 8)
+                rule.padding(.vertical, 6)
             }
             VStack(alignment: .leading, spacing: compact ? 2 : 4) {
                 HStack(spacing: 4) {
@@ -173,7 +178,7 @@ struct ReaderRadioAttachment: View {
                     .overlay(alignment: .topTrailing) {
                         ReaderReceiptTearHandle(surfaceSize: layout.clipFrame.size, label: localize("Detach receipt")) {
                             actions.detachReceipt(snapshot, screenFrame: $0)
-                        }.frame(width: 56, height: 24)
+                        }.frame(width: 112, height: layout.paperHeight < 230 ? 24 : 34)
                     }
                     .contextMenu {
                         Button(localize("Detach receipt")) { actions.detachReceipt(snapshot) }

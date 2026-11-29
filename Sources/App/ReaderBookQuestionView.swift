@@ -10,7 +10,7 @@ struct ReaderBookQuestionView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Ask about the extracted text").font(.system(size: 14, weight: .semibold))
             TextField("For example: Why does the search range shrink?", text: Binding(get: { model.question }, set: { model.updateQuestion($0) }), axis: .vertical)
-                .lineLimit(2...4).textFieldStyle(.roundedBorder).font(.system(size: 14))
+                .lineLimit(2...4).font(.system(size: 14))
                 .accessibilityLabel("Question about this book").disabled(model.isBusy)
             Text("\(model.question.utf8.count) / 2,000 UTF-8 bytes · each question stands alone").font(.system(size: 11))
             if let plan = model.plan {

@@ -47,7 +47,7 @@ actor CodexUsageCollector {
         var value: CodexTokenUsage? {
             guard let input = input_tokens, let output = output_tokens,
                   input >= 0, output >= 0, input <= Int64.max / 4, output <= Int64.max / 4 else { return nil }
-            return CodexTokenUsage(input: input, cachedInput: min(input, max(0, cached_input_tokens ?? 0)), output: output, reasoning: min(output, max(0, reasoning_output_tokens ?? 0)))
+            return CodexTokenUsage(input: input, cachedInput: cached_input_tokens.map { min(input, max(0, $0)) }, output: output, reasoning: min(output, max(0, reasoning_output_tokens ?? 0)))
         }
     }
     private struct Info: Decodable { var total_token_usage: Counts?; var last_token_usage: Counts? }
@@ -436,15 +436,17 @@ actor CodexUsageCollector {
             var delta: CodexTokenUsage?
             if let previous {
                 if previous == current { return }
-                if current.input >= previous.input && current.output >= previous.output && current.cachedInput >= previous.cachedInput && current.reasoning >= previous.reasoning {
+                let cacheDelta = current.cachedInput.flatMap { value in previous.cachedInput.map { value - $0 } }
+                if current.input >= previous.input && current.output >= previous.output && (cacheDelta ?? 0) >= 0 && current.reasoning >= previous.reasoning {
                     let input = current.input - previous.input
                     let output = current.output - previous.output
-                    let cached = current.cachedInput - previous.cachedInput
                     let reasoning = current.reasoning - previous.reasoning
-                    if cached > input || reasoning > output {
+                    if (cacheDelta ?? 0) > input || reasoning > output {
                         warnings.insert("Cumulative subset counters changed inconsistently; cached input and reasoning deltas were limited to raw usage.")
                     }
-                    delta = CodexTokenUsage(input: input, cachedInput: min(input, cached), output: output, reasoning: min(output, reasoning))
+                    let last = p.info?.last_token_usage?.value
+                    let matchingCache = last?.input == input && last?.output == output ? last?.cachedInput : nil
+                    delta = CodexTokenUsage(input: input, cachedInput: cacheDelta.map { min(input, $0) } ?? matchingCache, output: output, reasoning: min(output, reasoning))
                 } else { delta = p.info?.last_token_usage?.value }
             } else {
                 delta = p.info?.last_token_usage?.value
@@ -453,7 +455,7 @@ actor CodexUsageCollector {
                 }
             }
             guard let delta else { warnings.insert("A cumulative counter had no reliable baseline; history is partial."); return }
-            let id = "legacy:\(cursor.session):\(recordedAt.timeIntervalSince1970):\(current.input):\(current.cachedInput):\(current.output):\(current.reasoning)"
+            let id = "legacy:\(cursor.session):\(recordedAt.timeIntervalSince1970):\(current.input):\(current.output):\(current.reasoning)"
             legacySessions.insert(cursor.session)
             insert(CodexUsageEvent(id: id, sessionID: cursor.session, recordedAt: recordedAt, usage: delta), now: now)
         }
@@ -486,7 +488,19 @@ actor CodexUsageCollector {
         guard event.recordedAt <= now, event.usage.total > 0 else { return }
         do { try lifetime?.record(event) } catch { failLifetime() }
         guard event.recordedAt >= now.addingTimeInterval(-86400) else { return }
-        if events[event.id] == nil { events[event.id] = event; historyDirty = true }
+        if mergeRecent(event) { historyDirty = true }
+    }
+    @discardableResult
+    private func mergeRecent(_ event: CodexUsageEvent) -> Bool {
+        if let old = events[event.id] {
+            guard old.usage.cachedInput == nil, event.usage.cachedInput != nil,
+                  old.usage.input == event.usage.input, old.usage.output == event.usage.output,
+                  old.sessionID == event.sessionID else { return false }
+            events[event.id] = old.withCachedInput(event.usage.cachedInput)
+        } else {
+            events[event.id] = event
+        }
+        return true
     }
     private func boundHistory() {
         guard events.count > Self.historyLimit else { return }
@@ -499,9 +513,10 @@ actor CodexUsageCollector {
         guard !didLoadHistory else { return }; didLoadHistory = true
         guard let url = historyURL, FileManager.default.fileExists(atPath: url.path) else { return }
         guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path), (attrs[.size] as? NSNumber)?.intValue ?? Int.max <= 8 * 1024 * 1024,
-              let data = try? Data(contentsOf: url), let history = try? decoder.decode(History.self, from: data), history.version == 1 else {
+              let data = try? Data(contentsOf: url), let history = try? decoder.decode(History.self, from: data), (1...4).contains(history.version) else {
             warnings.insert("The numeric usage cache could not be restored; history is being rebuilt."); return
         }
+        if history.version < 4 { historyDirty = true }
         historyWasLimited = history.wasLimited == true || history.events.count > Self.historyLimit
         if historyWasLimited && history.events.contains(where: { $0.recordedAt >= now.addingTimeInterval(-86400) && $0.recordedAt <= now }) {
             warnings.insert("The restored numeric history was limited; history is partial.")
@@ -511,11 +526,18 @@ actor CodexUsageCollector {
             guard event.id.utf8.count <= 1024, event.sessionID.utf8.count <= 256,
                   event.usage.input >= 0, event.usage.output >= 0,
                   event.usage.input <= Int64.max / 4, event.usage.output <= Int64.max / 4,
-                  event.usage.cachedInput >= 0, event.usage.cachedInput <= event.usage.input,
+                  (event.usage.cachedInput ?? 0) >= 0, (event.usage.cachedInput ?? 0) <= event.usage.input,
                   event.usage.reasoning >= 0, event.usage.reasoning <= event.usage.output else {
                 warnings.insert("Invalid numeric cache records were skipped; history is partial."); continue
             }
-            events[event.id] = event
+            // V2 could inherit a legacy delta calculated from a missing v1 baseline.
+            let ambiguousZero = history.version == 1 && event.usage.cachedInput == 0
+            let legacyDelta = history.version < 3 && event.id.hasPrefix("legacy:")
+            let cached = ambiguousZero || legacyDelta ? nil : event.usage.cachedInput
+            let usage = CodexTokenUsage(input: event.usage.input, cachedInput: cached, output: event.usage.output, reasoning: event.usage.reasoning)
+            let id = CodexUsageEvent.canonicalID(event.id, session: event.sessionID)
+            let restored = CodexUsageEvent(id: id, sessionID: event.sessionID, recordedAt: event.recordedAt, usage: usage)
+            mergeRecent(restored)
             if event.id.hasPrefix("response:") { modernSessions.insert(event.sessionID) }
             if event.id.hasPrefix("legacy:") { legacySessions.insert(event.sessionID) }
         }
@@ -534,11 +556,11 @@ actor CodexUsageCollector {
         guard historyDirty, let url = historyURL else { return }
         do {
             var ordered = events.values.sorted { $0.recordedAt < $1.recordedAt }
-            var data = try JSONEncoder().encode(History(version: 1, events: ordered, wasLimited: historyWasLimited))
+            var data = try JSONEncoder().encode(History(version: 4, events: ordered, wasLimited: historyWasLimited))
             while data.count > 8 * 1024 * 1024 && !ordered.isEmpty {
                 ordered = Array(ordered.suffix(ordered.count * 3 / 4))
                 historyWasLimited = true
-                data = try JSONEncoder().encode(History(version: 1, events: ordered, wasLimited: historyWasLimited))
+                data = try JSONEncoder().encode(History(version: 4, events: ordered, wasLimited: historyWasLimited))
                 warnings.insert("Recorded usage exceeded the local cache size limit; history is partial.")
                 events = Dictionary(uniqueKeysWithValues: ordered.map { ($0.id, $0) })
             }

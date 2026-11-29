@@ -123,7 +123,7 @@ func check(_ condition: @autoclosure () -> Bool, _ message: String) {
         let reviewedCache = review.appendingPathComponent("numeric.json")
         let reviewed = CodexUsageCollector(rootDirectory: review, historyURL: reviewedCache)
         var reviewedSnapshot = await settled(reviewed)
-        check(reviewedSnapshot.events.count == 1 && reviewedSnapshot.events[0].usage.total == 20 && reviewedSnapshot.events[0].usage.cachedInput <= 10 && reviewedSnapshot.events[0].usage.reasoning <= 10 && reviewedSnapshot.warning != nil, "nonuniform cumulative changes preserve raw delta and validate subsets with warning")
+        check(reviewedSnapshot.events.count == 1 && reviewedSnapshot.events[0].usage.total == 20 && reviewedSnapshot.events[0].usage.cachedInput! <= 10 && reviewedSnapshot.events[0].usage.reasoning <= 10 && reviewedSnapshot.warning != nil, "nonuniform cumulative changes preserve raw delta and validate subsets with warning")
         let nonuniformRestart = await settled(CodexUsageCollector(rootDirectory: review, historyURL: reviewedCache))
         check(nonuniformRestart.events == reviewedSnapshot.events, "validated cumulative deltas survive restart unchanged")
         try! FileManager.default.removeItem(at: review.appendingPathComponent("sessions"))
@@ -176,6 +176,40 @@ func check(_ condition: @autoclosure () -> Bool, _ message: String) {
         var s = await settled(c)
         check(s.events.count == 2 && s.events.reduce(0) { $0 + $1.usage.total } == 320, "modern records, repeated IDs and token_count do not double count")
         check(s.events.first!.usage.cachedInput == 50 && s.events.first!.usage.reasoning == 5, "cached and reasoning are subsets of raw total")
+        let missingRoot = folder(); defer { try? FileManager.default.removeItem(at: missingRoot) }
+        var partialUsage = usage(1000)
+        partialUsage.removeValue(forKey: "cached_input_tokens")
+        write(meta("s") + record("known") + json("token_usage_record", ["response_id": "unknown", "thread_id": "s", "usage": partialUsage]), missingRoot)
+        let missingCache = missingRoot.appendingPathComponent("history.json")
+        for _ in 0..<2 {
+            let snapshot = await settled(CodexUsageCollector(rootDirectory: missingRoot, historyURL: missingCache))
+            let window = CodexUsageWindow.minute.total(snapshot.events, now: now)
+            check(window.total == 1120 && window.cachedInput == nil && window.uncachedInput == nil && window.cacheHitRate == nil, "missing cache counter preserves total and makes the mixed window breakdown unavailable")
+            check(snapshot.lifetimeSessions?.first?.usage == window, "lifetime cache coverage agrees with the rolling window across restart")
+        }
+        let recoveredRoot = folder(); defer { try? FileManager.default.removeItem(at: recoveredRoot) }
+        let original = json("token_usage_record", ["response_id": "replay", "thread_id": "s", "usage": partialUsage], at: -120)
+        var replayUsage = usage(1000)
+        replayUsage["reasoning_output_tokens"] = 1
+        let compacted = json("compacted", ["latest_token_usage_record": ["response_id": "replay", "thread_id": "s", "usage": replayUsage]])
+        write(meta("s") + original + compacted, recoveredRoot)
+        let recovered = await settled(CodexUsageCollector(rootDirectory: recoveredRoot))
+        check(recovered.events.count == 1 && recovered.events[0].usage.cachedInput == 500 &&
+              recovered.events[0].usage.reasoning == 5 && recovered.events[0].recordedAt == now.addingTimeInterval(-120) &&
+              CodexUsageWindow.minute.total(recovered.events, now: now).total == 0,
+              "compaction fills only the missing cache count and preserves the original activity window")
+
+        for (lastInput, lastOutput, expectedCache) in [(20, 2, Int64?(7)), (21, 2, nil), (20, 3, nil)] {
+            let deltaRoot = folder(); defer { try? FileManager.default.removeItem(at: deltaRoot) }
+            let baseline = json("event_msg", ["type": "token_count", "info": ["total_token_usage": ["input_tokens": 100, "output_tokens": 10]]], at: -20)
+            let last = ["input_tokens": lastInput, "output_tokens": lastOutput, "cached_input_tokens": 7]
+            let cumulative = ["input_tokens": 120, "output_tokens": 12, "cached_input_tokens": 15]
+            let step = json("event_msg", ["type": "token_count", "info": ["total_token_usage": cumulative, "last_token_usage": last]])
+            write(meta("delta") + baseline + step, deltaRoot)
+            let delta = await settled(CodexUsageCollector(rootDirectory: deltaRoot))
+            check(delta.events.count == 1 && delta.events[0].usage.total == 22 && delta.events[0].usage.cachedInput == expectedCache,
+                  "per-response cache fallback checks both raw deltas for last input \(lastInput) and output \(lastOutput)")
+        }
         let cacheDate = now.addingTimeInterval(-500)
         try! FileManager.default.setAttributes([.modificationDate: cacheDate], ofItemAtPath: cache.path)
         let idle = await c.poll(now: now)

@@ -13,7 +13,7 @@ struct MarketTests {
          "text": "A public reset announcement", "source": ["type": "x_post", "author": author,
          "url": url ?? "https://x.com/thsottiaux/status/\(id)"]]
     }
-    static func resets(_ rows: [[String: Any]]) throws -> FeedBatch {
+    static func resets(_ rows: [Any]) throws -> FeedBatch {
         try ResetAnnouncements.parse(JSONSerialization.data(withJSONObject: ["data": rows]), now: now)
     }
     static func rejects(_ action: () throws -> Void) {
@@ -69,6 +69,9 @@ struct MarketTests {
         let baselineRow = row("100", time: now.addingTimeInterval(-3600))
         let newRow = row("101", time: now.addingTimeInterval(-60), kind: "banked")
         let baseline = try resets([baselineRow])
+        let partial = try resets([NSNull(), baselineRow])
+        precondition(partial.items.map(\.id) == ["reset:100"] && partial.warning != nil)
+        rejects { _ = try resets([NSNull()]) }
         let validated = try resets([baselineRow, baselineRow, newRow,
             row("102", time: now, author: "someone"), row("103", time: now, kind: "rumor"),
             row("104", time: now, url: "https://x.com.evil.example/thsottiaux/status/104"),

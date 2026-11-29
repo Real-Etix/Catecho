@@ -22,6 +22,17 @@ test('selection context sends only selected text', async()=>{
   await handlers.context({menuItemId:'catecho-selection',selectionText:'Only this passage.',frameUrl:'https://example.com/frame'}, {id:1,url:'https://example.com/a',title:'Fixture'});
   assert.equal(calls.filter(x=>x[0]==='native').at(-1)[2].text,'Only this passage.');
 });
+test('blank or missing Read selection never injects or sends a page', async t => {
+  const script = t.mock.method(chrome.scripting, 'executeScript');
+  const native = t.mock.method(chrome.runtime, 'sendNativeMessage');
+  for (const selectionText of [undefined, '', ' \t\n']) {
+    const response = await handlers.context({menuItemId:'catecho-selection',selectionText}, {id:1,url:'https://example.com/a'});
+    assert.equal(script.mock.callCount(),0);
+    assert.equal(native.mock.callCount(),0);
+    assert.equal(response.ok,false);
+    assert.match(response.error,/select/i);
+  }
+});
 test('native failures become visible errors', async()=>{
   chrome.runtime.sendNativeMessage=async()=>({ok:false,error:'Queue full'});
   await assert.rejects(sendCapture({schemaVersion:1,kind:'page',title:'Fixture',text:'Text',sourceURL:'https://example.com'}),/Queue full/);

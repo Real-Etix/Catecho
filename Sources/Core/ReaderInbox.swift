@@ -16,7 +16,7 @@ struct ReaderInbox {
     // unnecessary; unlink removes a request/symlink, never its target or a directory.
     // A single scan avoids quadratic dequeue rescans and never consumes later arrivals.
     func discardPendingTranslations() throws {
-        let snapshot = try candidates(translation: true)
+        let snapshot = try candidates(translation: true, includeDirectories: true)
         var failed = false
         for url in snapshot {
             if unlink(url.path) != 0 && errno != ENOENT { failed = true }
@@ -44,10 +44,10 @@ struct ReaderInbox {
     }
 
     private func consume<Value>(translation: Bool, maximumBytes: Int, decode: (Data) throws -> Value) throws -> Value? {
-        let fm = FileManager.default
         for url in try candidates(translation: translation) {
             // Remove each consumed request even if it is malformed; never retry hidden input forever.
-            defer { try? fm.removeItem(at: url) }
+            // A directory substituted after enumeration must also survive cleanup.
+            defer { _ = unlink(url.path) }
             let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
             guard fd >= 0 else { throw ReaderError("A queued capture could not be opened safely. Send it again from your browser.") }
             defer { close(fd) }
@@ -67,7 +67,7 @@ struct ReaderInbox {
         return nil
     }
 
-    private func candidates(translation: Bool) throws -> [URL] {
+    private func candidates(translation: Bool, includeDirectories: Bool = false) throws -> [URL] {
         let fm = FileManager.default
         var info = stat()
         if lstat(directory.path, &info) != 0 {
@@ -80,7 +80,12 @@ struct ReaderInbox {
         }
         guard chmod(directory.path, 0o700) == 0 else { throw ReaderError("The Catecho reading inbox could not be made private.") }
         let urls = try fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles])
-            .filter { $0.pathExtension == "json" && $0.lastPathComponent.hasPrefix("translation-") == translation }
+            .filter { url in
+                guard url.pathExtension == "json", url.lastPathComponent.hasPrefix("translation-") == translation else { return false }
+                if includeDirectories { return true }
+                var entry = stat()
+                return lstat(url.path, &entry) == 0 && (entry.st_mode & S_IFMT) != S_IFDIR
+            }
         return urls.sorted {
             let left = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
             let right = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast

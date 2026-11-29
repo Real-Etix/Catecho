@@ -164,7 +164,7 @@ struct RadioView: View {
                         TuningDial(classic: model.isClassic, active: active, channelIndex: readerMode ? (reader?.sourceIndex ?? 0) : (model.channels.firstIndex(of: model.channel) ?? 0))
                         Text(readerMode ? model.language.readerText(reader?.sourceCaption ?? "Source") : model.t("CHANNEL"))
                             .font(.system(size: 8, weight: .medium, design: .monospaced))
-                            .tracking(readerMode ? 0 : 1).lineLimit(1).frame(width: readerMode ? 76 : nil)
+                            .tracking(readerMode ? 0 : 1).lineLimit(1).frame(width: 76)
                     }
                 }
                 .buttonStyle(.plain).help(readerMode ? model.language.readerText("Next source") : model.t("Next channel"))
@@ -181,20 +181,28 @@ struct RadioView: View {
         VStack(spacing: reader == nil ? 0 : 8) {
             if let reader {
                 let selectedMode = reader.presentation.mode
+                let librarySelected = selectedMode == .reader && reader.libraryOpen
                 HStack(spacing: 13) {
                     ForEach([ReaderPresentationModel.Mode.feed, .reader], id: \.self) { mode in
+                        let selected = selectedMode == mode && !librarySelected
                         Button(model.language.readerText(mode == .feed ? "Feed" : "Reader")) { reader.setMode(mode) }
-                            .font(.system(size: 11, weight: selectedMode == mode ? .semibold : .regular))
-                            .underline(selectedMode == mode).accessibilityAddTraits(selectedMode == mode ? .isSelected : [])
+                            .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                            .underline(selected).accessibilityAddTraits(selected ? .isSelected : [])
                     }
                     Spacer(minLength: 0)
-                    Button { reader.controller.showLibrary() } label: { Label(model.language.readerText("Library"), systemImage: "archivebox").font(.system(size: 11)) }.keyboardShortcut("l", modifiers: .command)
+                    Button { reader.controller.showLibrary() } label: { Label(model.language.readerText("Library"), systemImage: "archivebox").font(.system(size: 11, weight: librarySelected ? .semibold : .regular)).underline(librarySelected) }.accessibilityAddTraits(librarySelected ? .isSelected : []).keyboardShortcut("l", modifiers: .command)
                 }.buttonStyle(.plain).frame(height: 20)
             }
-            if let reader, readerMode { ReaderRadioView(actions: reader, localize: model.language.readerText) }
+            Group {
+            if let reader, readerMode { ReaderRadioView(actions: reader, localize: model.language.readerText)
+                    .buttonStyle(RadioServiceButtonStyle(classic: model.isClassic))
+                    .textFieldStyle(RadioFieldStyle(classic: model.isClassic))
+                    .environment(\.readerText, model.language.readerText)
+            }
             else if model.channel == .codex {
                 CodexUsageView(monitor: model.codex, language: model.language, classic: model.isClassic, visible: model.isExpanded && !model.settingsOpen, showSettings: { model.settingsOpen = true }, compactLayout: reader != nil)
             } else { editionScreen }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .padding(.horizontal, 17).padding(.vertical, 12)
         .frame(width: 314, height: 252)

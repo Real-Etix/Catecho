@@ -21,15 +21,9 @@ struct ReaderWorkspaceChrome: View {
                 Text("Catecho Reader").font(.system(size: 21, weight: .semibold, design: .serif))
                 Spacer()
                 Menu(localize("Source")) {
-                    Button(localize("Selected text"), action: onSelection)
-                    Button(localize("Clipboard summary"), action: onClipboard)
-                    Button(localize("Screen area"), action: onScreen)
-                    Divider()
-                    Button(localize("Video link…"), action: onVideo)
-                    Button(localize("Audio / video file…"), action: onMediaFile)
-                    Button(localize("PDF / EPUB book…"), action: onBook)
-                    Divider()
-                    Button(localize("Translate clipboard"), action: onTranslateClipboard)
+                    ReaderSourceMenuItems(localize: localize, onSelection: onSelection, onClipboard: onClipboard,
+                        onScreen: onScreen, onVideo: onVideo, onMediaFile: onMediaFile,
+                        onBook: onBook, onTranslateClipboard: onTranslateClipboard)
                 }.disabled(sourcesBusy).fixedSize()
                 Button(localize("Library"), action: onLibrary).keyboardShortcut("l", modifiers: .command)
                 Button(action: onClose) { Image(systemName: "xmark").frame(width: 22, height: 22) }
@@ -46,6 +40,22 @@ struct ReaderWorkspaceChrome: View {
     }
 }
 
+struct ReaderSourceMenuItems: View {
+    let localize: (String) -> String
+    let onSelection, onClipboard, onScreen, onVideo, onMediaFile, onBook, onTranslateClipboard: () -> Void
+    var body: some View {
+        Button(localize("Selected text"), action: onSelection)
+        Button(localize("Clipboard summary"), action: onClipboard)
+        Button(localize("Screen area"), action: onScreen)
+        Divider()
+        Button(localize("Video link…"), action: onVideo)
+        Button(localize("Audio / video file…"), action: onMediaFile)
+        Button(localize("PDF / EPUB book…"), action: onBook)
+        Divider()
+        Button(localize("Translate clipboard"), action: onTranslateClipboard)
+    }
+}
+
 /// Full immutable detail shares the receipt's exact typed payload and citations.
 /// Operation controls remain an explicit route, independent of this older result.
 struct ReaderSnapshotDetail: View {
@@ -58,13 +68,14 @@ struct ReaderSnapshotDetail: View {
     let onCopy: () -> Void
     let onSave: () -> Void
     let onControls: () -> Void
+    var inRadio = false
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(localize(snapshot.id != presentation.receipt?.id ? "Retained result" : (presentation.isShowingPreviousReceipt ? "Previous result" : "Result"))).font(.system(size: 12, weight: .semibold))
                 Spacer()
-                Button(localize("Operation controls"), action: onControls)
-            }.padding(.bottom, 12)
+                Button(localize(inRadio ? "Back to Reader" : "Operation controls"), action: onControls)
+            }.padding(.bottom, inRadio ? 3 : 12)
             if let operationError {
                 Text(operationError).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
                 Button(localize("Retry / operation controls"), action: onControls).padding(.bottom, 10)
@@ -73,6 +84,7 @@ struct ReaderSnapshotDetail: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 14) {
                         Text(snapshot.title).font(.system(size: 25, weight: .semibold, design: .serif)).fixedSize(horizontal: false, vertical: true)
+                        if inRadio && snapshot.completeness.isComplete { detail }
                         Text(localize("Result language") + ": " + languageName).font(.system(size: 12))
                         Text(scope).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
                         Text(localize(snapshot.completeness.isComplete ? "Complete result · extracted text only" : "Incomplete result · completed evidence only"))
@@ -83,7 +95,7 @@ struct ReaderSnapshotDetail: View {
                                 Text(localize("Missing readable text") + ": " + snapshot.completeness.missingLocations.joined(separator: "; ")).font(.system(size: 12))
                             }
                         }
-                        detail
+                        if !inRadio || !snapshot.completeness.isComplete { detail }
                         Divider()
                         Text(localize("Original passages")).font(.system(size: 14, weight: .semibold))
                         ForEach(snapshot.sources) { source in
@@ -109,8 +121,8 @@ struct ReaderSnapshotDetail: View {
                 }
                 Spacer()
                 Button(localize(snapshot.translationText == nil ? "Copy result" : "Copy all"), action: onCopy)
-            }.padding(.top, 12)
-        }.padding(20).background(Color.radioCream)
+            }.padding(.top, inRadio ? 3 : 12)
+        }.controlSize(inRadio ? .small : .regular).padding(inRadio ? 0 : 20).background(inRadio ? Color.clear : Color.radioCream)
     }
     private var languageName: String { ["source": localize("Source language"), "en": "English", "zh-Hans": "简体中文", "zh-Hant": "繁體中文"][snapshot.language] ?? snapshot.language }
     private var scope: String {
@@ -123,9 +135,9 @@ struct ReaderSnapshotDetail: View {
     @ViewBuilder private var detail: some View {
         switch snapshot.detail {
         case .reading(let document, let result):
-            if let url = document.capture.sourceURL, let destination = URL(string: url) { Link(url, destination: destination).font(.system(size: 12)) }
             if document.capture.kind == .transcript { Text(localize("Transcript only · visual frames excluded")).font(.system(size: 12)) }
             summary(result)
+            if let url = document.capture.sourceURL, let destination = URL(string: url) { Link(url, destination: destination).font(.system(size: 12)).buttonStyle(.link) }
         case .book(_, let result):
             if let overview = result.overview { Text(localize("Overview")).font(.system(size: 14, weight: .semibold)); summary(overview) }
             ForEach(result.chunks, id: \.chunk.id) { chunk in

@@ -9,7 +9,7 @@ enum CodexUsageWindow: String, CaseIterable {
     var detail: String { self == .lifetime ? "Lifetime · available local records" : self == .second ? "Average over the last 60 seconds" : self == .minute ? "Recorded in the last 60 seconds" : "Recorded in the last hour" }
     func total(_ events: [CodexUsageEvent], now: Date) -> CodexTokenUsage {
         let matching = events.filter { (self == .lifetime || $0.recordedAt > now.addingTimeInterval(-interval)) && $0.recordedAt <= now }
-        return CodexTokenUsage(input: matching.reduce(0) { Self.add($0, $1.usage.input) }, cachedInput: matching.reduce(0) { Self.add($0, $1.usage.cachedInput) }, output: matching.reduce(0) { Self.add($0, $1.usage.output) }, reasoning: matching.reduce(0) { Self.add($0, $1.usage.reasoning) })
+        return matching.reduce(.zero) { $0.adding($1.usage) }
     }
     // Clamp malformed/extreme aggregate values instead of trapping on an integer overflow.
     static func add(_ lhs: Int64, _ rhs: Int64) -> Int64 {

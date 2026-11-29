@@ -2,6 +2,20 @@
 
 Initial-stage base: `f1082af` · Initial branch: `feat/context-reader` · Started: 2026-10-26 · Updated: 2026-11-01 (Asia/Shanghai).
 
+## Unpublished review fixes · 0.15.1 (33), base `b488abf`
+
+The Information dashboard now shows an unavailable cache breakdown for positive input with a missing counter. Accounting regressions cover output-only events, duplicate legacy IDs, cache migration and replay. The selection command rejects blank or missing text before page extraction. Both inbox lanes skip JSON-named directories and preserve their contents.
+
+The synthetic receipt preview injects generated inputs and a fixture provider. A separate live-input trial remains available. Screen selection hides its presenting panel, restores the previous state on cancellation, reveals the result or error after cleanup, and keeps the window hidden during shutdown.
+
+Verification used an isolated copy of this worktree. `./test.sh` passed with 343 PASS records, `node --test BrowserExtension/tests/*.test.mjs` passed all 90 tests, and `./test-reader-inbox.sh` passed seven groups. The native executable built by `./test-radio-receipt-preview.sh` ran with desktop access and reached its final assertion group using synthetic inputs. The signed temporary build also rendered 21 generated receipt scenarios plus their expanded and composition views. Real screen capture, live inference, installation and publication were outside this trial.
+
+## Local Information preview · 2026-11-29
+
+Built from 0.15.1 (33), base `b488abf`, with the full-radio cache breakdown. Open `dist/cache-information-preview/Catecho.app` for the isolated synthetic preview. Its distinct bundle identity, memory stores and generated usage keep it separate from the regular radio. The preview opens directly on Information / Codex.
+
+The offline suite passed with 324 PASS records. The native Information test generated eight frames across integrated Classic/Flat, three languages, standalone Codex and news. Navigation, status and hardware caption passed their existing bounds checks in both English appearances. The delivered preview passed strict signature verification. Selecting the idle physics chat showed 4.1M total, 2M cached and 2M uncached at 50.0%. Its empty minute window had zero counts and an unavailable rate. Tucking and reopening restored the selected lifetime view. This local preview was neither installed nor published.
+
 ## Resume here
 
 The approved Reader controls and detachable-receipt stage is complete. After the user reported Information/Codex overflow in 0.15, a focused layout correction passed 12 native groups and independent review. **0.15.1/build33** is now open on 資訊 / Codex, with the existing Chrome launcher and LaunchServices pointing to `dist/information-layout-preview/Catecho.app`. The tabs/status fit the LCD and the channel caption fits the casing; Reader geometry, completed-flip admission and tear-off behavior are preserved. See [current stage status](READER-CONTROLS-STATUS.md) for patch evidence/artifacts and the completed [implementation plan](../superpowers/plans/2026-10-31-reader-dial-tear.md). Next action: user feedback. Do not repeat completed work or activation.

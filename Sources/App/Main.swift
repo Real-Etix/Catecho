@@ -18,7 +18,7 @@ struct LittleRadioApp {
             app.run()
             return
         }
-        if RadioReceiptPreview.isFixtureProcess { RadioReceiptPreview.run(); return }
+        if RadioReceiptPreview.isFixtureProcess || RadioReceiptPreview.isLiveTrialProcess { RadioReceiptPreview.run(); return }
         if let index = CommandLine.arguments.firstIndex(of: "--render-translations"), CommandLine.arguments.count > index + 1 {
             let directory = URL(fileURLWithPath: CommandLine.arguments[index + 1])
             Task { @MainActor in
